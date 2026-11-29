@@ -59,6 +59,11 @@ def test_protected_endpoints_reject_unauthenticated():
         ("GET", "/api/quant?loteria=luna&window=100"),
         ("GET", "/api/lista_usuario"),
         ("PUT", "/api/lista_usuario"),
+        ("GET", "/api/jugadas"),
+        ("POST", "/api/jugadas"),
+        ("POST", "/api/jugadas/lote"),
+        ("DELETE", "/api/jugadas/00000000-0000-0000-0000-000000000000"),
+        ("POST", "/api/jugadas/eliminar_lote"),
         ("GET", "/api/exportar_excel"),
         ("POST", "/api/actualizar"),
     ]:
@@ -179,5 +184,101 @@ def test_favicon_assets_served():
     res_png = client.get("/apple-touch-icon.png")
     assert res_png.status_code == 200
     assert res_png.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_jugadas_crud_endpoints(monkeypatch):
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    stored = []
+
+    def fake_create(user_id, loteria, fecha_sorteo, numero, signo, valor=1000, origen="Manual"):
+        rec = {
+            "id": "11111111-1111-1111-1111-111111111111",
+            "loteria": loteria,
+            "fecha_sorteo": fecha_sorteo,
+            "numero": numero,
+            "signo": signo,
+            "valor": valor,
+            "origen": origen,
+            "created_at": "2026-11-29T12:00:00Z",
+        }
+        stored.append((user_id, rec))
+        return rec
+
+    def fake_list(user_id, fecha_desde=None, fecha_hasta=None, loteria=None):
+        return [r for uid, r in stored if uid == user_id]
+
+    def fake_delete(user_id, jugada_id):
+        before = len(stored)
+        stored[:] = [(uid, r) for uid, r in stored if not (uid == user_id and r["id"] == jugada_id)]
+        return before - len(stored)
+
+    monkeypatch.setattr(main_mod, "crear_jugada_usuario", fake_create)
+    monkeypatch.setattr(main_mod, "listar_jugadas_usuario", fake_list)
+    monkeypatch.setattr(main_mod, "eliminar_jugada_usuario", fake_delete)
+    monkeypatch.setattr(main_mod, "eliminar_jugadas_lote", lambda uid, ids: len(ids))
+    monkeypatch.setattr(
+        main_mod,
+        "crear_jugadas_lote",
+        lambda uid, items: [
+            {**it, "id": f"id-{idx}", "created_at": "2026-11-29T12:00:00Z"}
+            for idx, it in enumerate(items)
+        ],
+    )
+
+    res_post = client.post(
+        "/api/jugadas",
+        headers=headers,
+        json={
+            "loteria": "luna",
+            "fecha_sorteo": "2026-11-30",
+            "numero": "7745",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Predictor Secuencial",
+        },
+    )
+    assert res_post.status_code == 200
+    assert res_post.json()["ok"] is True
+    assert res_post.json()["jugada"]["numero"] == "7745"
+
+    res_bad = client.post(
+        "/api/jugadas",
+        headers=headers,
+        json={"loteria": "luna", "fecha_sorteo": "2026-11-30", "numero": "12", "signo": "TODOS"},
+    )
+    assert res_bad.status_code == 422
+
+    res_get = client.get("/api/jugadas", headers=headers)
+    assert res_get.status_code == 200
+    assert res_get.json()["total"] == 1
+
+    res_del = client.delete("/api/jugadas/11111111-1111-1111-1111-111111111111", headers=headers)
+    assert res_del.status_code == 200
+    assert res_del.json()["eliminados"] == 1
+
+    res_lote = client.post(
+        "/api/jugadas/eliminar_lote",
+        headers=headers,
+        json={"ids": ["a", "b"]},
+    )
+    assert res_lote.status_code == 200
+    assert res_lote.json()["eliminados"] == 2
+
+    res_create_lote = client.post(
+        "/api/jugadas/lote",
+        headers=headers,
+        json={
+            "jugadas": [
+                {"loteria": "luna", "fecha_sorteo": "2026-11-30", "numero": "1402", "signo": "TODOS", "valor": 1000, "origen": "Tu Número + Secuencial"},
+                {"loteria": "luna", "fecha_sorteo": "2026-11-30", "numero": "1452", "signo": "Leo", "valor": 1000, "origen": "Tu Número + Secuencial"},
+            ]
+        },
+    )
+    assert res_create_lote.status_code == 200
+    assert res_create_lote.json()["ok"] is True
+    assert res_create_lote.json()["total"] == 2
+
 
 

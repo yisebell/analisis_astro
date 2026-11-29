@@ -351,3 +351,209 @@ def guardar_lista_usuario(user_id: str, numeros: List[str], nombre: str = "Princ
         on_conflict="user_id,nombre",
     ).execute()
     return limpios
+
+
+SIGNOS_VALIDOS_JUGADA = {
+    "TODOS", "Aries", "Tauro", "Geminis", "Cancer", "Leo", "Virgo",
+    "Libra", "Escorpion", "Sagitario", "Capricornio", "Acuario", "Piscis",
+}
+
+
+def normalizar_signo_jugada(signo: Optional[str]) -> str:
+    """Normaliza el signo de una jugada ('TODOS' o alguno de los 12 signos canónicos)."""
+    raw = str(signo or "").strip()
+    if not raw or raw.upper() == "TODOS":
+        return "TODOS"
+    norm = normalizar_signo(raw)
+    if norm not in SIGNOS_VALIDOS_JUGADA:
+        raise ValueError(f"Signo inválido: {signo}")
+    return norm
+
+
+def listar_jugadas_usuario(
+    user_id: str,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    loteria: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Lista las jugadas guardadas por el usuario (paginado, más recientes primero)."""
+    client = get_client()
+    registros: List[Dict[str, Any]] = []
+    page_size = 1000
+    start = 0
+
+    while True:
+        query = (
+            client.table("jugadas_usuario")
+            .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+            .eq("user_id", user_id)
+            .order("fecha_sorteo", desc=True)
+            .order("created_at", desc=True)
+            .range(start, start + page_size - 1)
+        )
+        if fecha_desde:
+            query = query.gte("fecha_sorteo", fecha_desde)
+        if fecha_hasta:
+            query = query.lte("fecha_sorteo", fecha_hasta)
+        if loteria in ("luna", "sol"):
+            query = query.eq("loteria", loteria)
+
+        resp = query.execute()
+        lote = resp.data or []
+        if not lote:
+            break
+        for row in lote:
+            registros.append({
+                "id": str(row["id"]),
+                "loteria": str(row["loteria"]),
+                "fecha_sorteo": str(row["fecha_sorteo"]),
+                "numero": str(row["numero"]).strip().zfill(4),
+                "signo": str(row["signo"]),
+                "valor": int(row.get("valor") or 1000),
+                "origen": str(row.get("origen") or "Manual"),
+                "created_at": str(row.get("created_at") or ""),
+            })
+        if len(lote) < page_size:
+            break
+        start += page_size
+
+    return registros
+
+
+def crear_jugada_usuario(
+    user_id: str,
+    loteria: str,
+    fecha_sorteo: str,
+    numero: str,
+    signo: str,
+    valor: int = 1000,
+    origen: str = "Manual",
+) -> Dict[str, Any]:
+    """Inserta una jugada predicha/seleccionada por el usuario en public.jugadas_usuario."""
+    lot = str(loteria or "").strip().lower()
+    if lot not in ("luna", "sol"):
+        raise ValueError(f"Lotería inválida: {loteria}")
+
+    num = str(numero or "").strip()
+    if len(num) != 4 or not num.isdigit():
+        raise ValueError("El número debe tener exactamente 4 dígitos.")
+
+    fecha = str(fecha_sorteo or "").strip()
+    if len(fecha) != 10 or fecha[4] != "-" or fecha[7] != "-":
+        raise ValueError("La fecha del sorteo debe tener formato YYYY-MM-DD.")
+
+    sig = normalizar_signo_jugada(signo)
+    val = int(valor)
+    if val < 100 or val > 10_000_000:
+        raise ValueError("El valor debe estar entre 100 y 10,000,000.")
+
+    orig = str(origen or "Manual").strip()[:80] or "Manual"
+
+    client = get_client()
+    resp = (
+        client.table("jugadas_usuario")
+        .insert({
+            "user_id": user_id,
+            "loteria": lot,
+            "fecha_sorteo": fecha,
+            "numero": num,
+            "signo": sig,
+            "valor": val,
+            "origen": orig,
+        })
+        .execute()
+    )
+    row = (resp.data or [{}])[0]
+    return {
+        "id": str(row.get("id", "")),
+        "loteria": lot,
+        "fecha_sorteo": fecha,
+        "numero": num,
+        "signo": sig,
+        "valor": val,
+        "origen": orig,
+        "created_at": str(row.get("created_at", "")),
+    }
+
+
+def crear_jugadas_lote(user_id: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Inserta un bloque/lote de jugadas del usuario en una única operación en Supabase."""
+    if not items:
+        return []
+
+    filas = []
+    for item in items:
+        lot = str(item.get("loteria") or "").strip().lower()
+        if lot not in ("luna", "sol"):
+            raise ValueError(f"Lotería inválida: {lot}")
+        num = str(item.get("numero") or "").strip()
+        if len(num) != 4 or not num.isdigit():
+            raise ValueError(f"Número inválido (debe tener 4 dígitos): {num}")
+        fecha = str(item.get("fecha_sorteo") or "").strip()
+        if len(fecha) != 10 or fecha[4] != "-" or fecha[7] != "-":
+            raise ValueError(f"Fecha inválida: {fecha}")
+        sig = normalizar_signo_jugada(item.get("signo"))
+        val = int(item.get("valor") or 1000)
+        if val < 100 or val > 10_000_000:
+            raise ValueError(f"Valor fuera de rango: {val}")
+        orig = str(item.get("origen") or "Bloque").strip()[:80] or "Bloque"
+        filas.append({
+            "user_id": user_id,
+            "loteria": lot,
+            "fecha_sorteo": fecha,
+            "numero": num,
+            "signo": sig,
+            "valor": val,
+            "origen": orig,
+        })
+
+    client = get_client()
+    creadas: List[Dict[str, Any]] = []
+    for i in range(0, len(filas), 100):
+        lote = filas[i:i + 100]
+        resp = client.table("jugadas_usuario").insert(lote).execute()
+        for row in (resp.data or []):
+            creadas.append({
+                "id": str(row.get("id", "")),
+                "loteria": str(row.get("loteria", "")),
+                "fecha_sorteo": str(row.get("fecha_sorteo", "")),
+                "numero": str(row.get("numero", "")).strip().zfill(4),
+                "signo": str(row.get("signo", "TODOS")),
+                "valor": int(row.get("valor") or 1000),
+                "origen": str(row.get("origen") or "Bloque"),
+                "created_at": str(row.get("created_at", "")),
+            })
+    return creadas
+
+
+def eliminar_jugada_usuario(user_id: str, jugada_id: str) -> int:
+    """Elimina una jugada verificando estrictamente propiedad del user_id."""
+    client = get_client()
+    resp = (
+        client.table("jugadas_usuario")
+        .delete()
+        .eq("id", jugada_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return len(resp.data or [])
+
+
+def eliminar_jugadas_lote(user_id: str, ids: List[str]) -> int:
+    """Elimina varias jugadas del usuario en una operación."""
+    limpios = [str(i).strip() for i in ids if str(i).strip()]
+    if not limpios:
+        return 0
+    client = get_client()
+    eliminados = 0
+    for i in range(0, len(limpios), 100):
+        chunk = limpios[i:i + 100]
+        resp = (
+            client.table("jugadas_usuario")
+            .delete()
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        eliminados += len(resp.data or [])
+    return eliminados

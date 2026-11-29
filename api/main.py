@@ -8,9 +8,9 @@ Servidor de producción FastAPI para Astro Analytics Pro.
 import os
 import json
 import datetime
-from typing import List
+from typing import List, Optional
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
@@ -28,10 +28,15 @@ from api.security import (
 )
 from core.data_exporter import construir_dataset_memoria
 from core.db import (
+    crear_jugada_usuario,
+    crear_jugadas_lote,
+    eliminar_jugada_usuario,
+    eliminar_jugadas_lote,
     get_status,
     get_supabase_publishable_key,
     get_supabase_url,
     guardar_lista_usuario,
+    listar_jugadas_usuario,
     obtener_lista_usuario,
 )
 from core.export_excel import generar_excel_bytes
@@ -63,7 +68,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Cron-Secret"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -83,6 +88,23 @@ async def add_security_headers(request: Request, call_next):
 
 class ListaUsuarioPayload(BaseModel):
     numeros: List[str] = Field(default_factory=list, max_length=2000)
+
+
+class JugadaCreatePayload(BaseModel):
+    loteria: str = Field(..., pattern="^(luna|sol)$")
+    fecha_sorteo: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    numero: str = Field(..., pattern=r"^\d{4}$")
+    signo: str = Field(default="TODOS", min_length=2, max_length=20)
+    valor: int = Field(default=1000, ge=100, le=10_000_000)
+    origen: str = Field(default="Manual", max_length=80)
+
+
+class JugadasDeletePayload(BaseModel):
+    ids: List[str] = Field(default_factory=list, max_length=500)
+
+
+class JugadasLoteCreatePayload(BaseModel):
+    jugadas: List[JugadaCreatePayload] = Field(..., min_length=1, max_length=100)
 
 
 # =============================================================================
@@ -166,6 +188,83 @@ def api_put_lista_usuario(
 ):
     guardados = guardar_lista_usuario(user.id, payload.numeros)
     return {"ok": True, "numeros": guardados, "total": len(guardados)}
+
+
+@app.get("/api/jugadas")
+@limiter.limit("60/minute")
+def api_get_jugadas(
+    request: Request,
+    fecha_desde: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    fecha_hasta: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    loteria: Optional[str] = Query(default=None, pattern="^(luna|sol)$"),
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    jugadas = listar_jugadas_usuario(
+        user.id,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        loteria=loteria,
+    )
+    return {"ok": True, "jugadas": jugadas, "total": len(jugadas)}
+
+
+@app.post("/api/jugadas")
+@limiter.limit("60/minute")
+def api_post_jugada(
+    request: Request,
+    payload: JugadaCreatePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        creada = crear_jugada_usuario(
+            user_id=user.id,
+            loteria=payload.loteria,
+            fecha_sorteo=payload.fecha_sorteo,
+            numero=payload.numero,
+            signo=payload.signo,
+            valor=payload.valor,
+            origen=payload.origen,
+        )
+        return {"ok": True, "jugada": creada}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/jugadas/lote")
+@limiter.limit("30/minute")
+def api_post_jugadas_lote(
+    request: Request,
+    payload: JugadasLoteCreatePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        items = [j.model_dump() for j in payload.jugadas]
+        creadas = crear_jugadas_lote(user.id, items)
+        return {"ok": True, "jugadas": creadas, "total": len(creadas)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/api/jugadas/{jugada_id}")
+@limiter.limit("60/minute")
+def api_delete_jugada(
+    request: Request,
+    jugada_id: str,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    eliminados = eliminar_jugada_usuario(user.id, jugada_id)
+    return {"ok": True, "eliminados": eliminados}
+
+
+@app.post("/api/jugadas/eliminar_lote")
+@limiter.limit("30/minute")
+def api_delete_jugadas_lote(
+    request: Request,
+    payload: JugadasDeletePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    eliminados = eliminar_jugadas_lote(user.id, payload.ids)
+    return {"ok": True, "eliminados": eliminados}
 
 
 @app.get("/api/exportar_excel")

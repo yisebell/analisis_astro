@@ -163,6 +163,11 @@
           <span>Lab Cuantitativo (ML)</span>
           <span class="badge" style="color:var(--accent-emerald);">Nuevo</span>
         </button>
+        <button class="nav-item" data-tab="jugadas">
+          <span class="icon">🎫</span>
+          <span>Mis Jugadas</span>
+          <span class="badge" id="navBadgeJugadas" style="color:var(--accent-amber);">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -1234,7 +1239,10 @@
                   </p>
                 </div>
               </div>
-              <div class="panel-actions">
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action primary" data-send-block="pronosticos_top5" title="Enviar las 5 Super Combinaciones a Mis Jugadas">
+                  🎫 Enviar Top 5 a Mis Jugadas
+                </button>
                 <span class="badge badge-warning" style="font-size:0.75rem;padding:0.35rem 0.7rem;">Top Recomendados</span>
               </div>
             </div>
@@ -1511,7 +1519,7 @@
                SECCIÓN 5: PROYECCIONES 4 CIFRAS — MOTOR POSICIONAL
                ============================================================ -->
           <div class="prediction-card">
-            <div class="panel-header" style="border-bottom:none;padding:0 0 1rem 0;">
+            <div class="panel-header" style="border-bottom:none;padding:0 0 1rem 0;flex-wrap:wrap;gap:0.75rem;">
               <div>
                 <h3 class="panel-heading-main" style="font-size:1.3rem;font-weight:800;">
                   🎯 Proyecciones 4 Cifras — Motor Estadístico Posicional
@@ -1521,6 +1529,9 @@
                   las distancias modulares con mayor probabilidad proyectada y los ciclos de reaparición.
                 </p>
               </div>
+              <button type="button" class="btn-action primary" data-send-block="pronosticos_4c" title="Enviar este bloque de proyecciones 4C a Mis Jugadas">
+                🎫 Enviar Bloque 4C a Mis Jugadas
+              </button>
             </div>
 
             <div id="pronosticosList" class="prediction-list">
@@ -1645,6 +1656,9 @@
               <div id="secuencialAlternativos" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <!-- Inyectado por JS -->
               </div>
+              <button type="button" class="btn-action primary" data-send-block="secuencial_base" style="margin-left:auto;font-size:0.78rem;" title="Enviar Estrella + 3 Alternativos (bloque de 4) a Mis Jugadas">
+                🎫 Enviar Bloque (4) a Mis Jugadas
+              </button>
             </div>
           </div>
 
@@ -1664,7 +1678,10 @@
                   </p>
                 </div>
               </div>
-              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;">
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action primary" data-send-block="secuencial_top8" title="Enviar los 8 Números de Oro (2 bloques de 4) a Mis Jugadas">
+                  🎫 Enviar Top 8 a Mis Jugadas
+                </button>
                 <span class="badge badge-warning" style="font-size:0.75rem;padding:0.3rem 0.65rem;">Top 8 Multidimensional</span>
               </div>
             </div>
@@ -1888,7 +1905,7 @@
 
           <!-- 4 TARJETAS DE PREDICCIONES (UNA POR FÓRMULA) -->
           <div style="margin-bottom:1.5rem;">
-            <div class="panel-header" style="margin-bottom:0.85rem;">
+            <div class="panel-header" style="margin-bottom:0.85rem;flex-wrap:wrap;gap:0.75rem;">
               <div class="panel-title">
                 <span style="font-size:1.25rem;">🎯</span>
                 <div>
@@ -1898,6 +1915,9 @@
                   </p>
                 </div>
               </div>
+              <button type="button" class="btn-action primary" data-send-block="polinomico_5" title="Enviar las 5 predicciones F1–F5 a Mis Jugadas">
+                🎫 Enviar 5 Fórmulas a Mis Jugadas
+              </button>
             </div>
             <div id="polyPrediccionesGrid" class="poly-predictions-grid">
               <!-- Inyectado por JS -->
@@ -2045,7 +2065,15 @@
                   </p>
                 </div>
               </div>
-              <span id="adpHorizonteRangoBadge" class="badge badge-info" style="font-size:0.75rem;">Rango</span>
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action primary" data-send-block="adaptativo_top8" style="font-size:0.78rem;" title="Enviar los Top 8 4C del próximo sorteo a Mis Jugadas">
+                  🎫 Enviar Top 8 Próximo
+                </button>
+                <button type="button" class="btn-action" data-send-block="adaptativo_semanal" style="font-size:0.78rem;" title="Enviar el cronograma día por día (con la fecha de cada día) a Mis Jugadas">
+                  📅 Enviar Cronograma a Mis Jugadas
+                </button>
+                <span id="adpHorizonteRangoBadge" class="badge badge-info" style="font-size:0.75rem;">Rango</span>
+              </div>
             </div>
 
             <!-- Top Números 4C + Terminales 2C y 3C del Rango -->
@@ -2225,6 +2253,9 @@
                 <button id="btnExportQuantPlaywright" class="btn-action btn-sync" title="Descargar estos 8 boletos optimizados como archivo .txt y copiar al portapapeles">
                   ⬇️ Descargar Cartera .TXT
                 </button>
+                <button type="button" class="btn-action primary" data-send-block="quant_cartera" title="Enviar los 8 boletos óptimos (2 bloques de 4) a Mis Jugadas">
+                  🎫 Enviar Cartera (8) a Mis Jugadas
+                </button>
               </div>
             </div>
 
@@ -2299,9 +2330,392 @@
 
         </div>
 
+        <!-- ================================================================
+             TAB 11: MIS JUGADAS (REGISTROS DEL USUARIO + ACIERTOS + TXT)
+             ================================================================ -->
+        <div id="tab-jugadas" class="tab-pane">
+
+          <!-- CREADOR PERSONAL: TU NÚMERO + PREDICTOR = 4 POSIBILIDADES -->
+          <div class="card-panel custom-pred-panel" style="margin-bottom:1.25rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;margin-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.4rem;">✨</span>
+                <div>
+                  <h3 style="font-size:1.15rem;font-weight:800;">Crea tu Propia Predicción (Tu Número + Predictor)</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;">
+                    Escribe un número de 4 cifras que signifique algo para ti (una <strong>fecha especial</strong> como cumpleaños/aniversario ej. <code class="col-mono">1402</code> o <code class="col-mono">1988</code>, tu <strong>número favorito</strong> o una placa) o pulsa <strong>Azar</strong>, y combínalo con la lógica de cualquier predictor para obtener <strong>4 posibilidades</strong> listas para jugar.
+                  </p>
+                </div>
+              </div>
+              <span class="badge badge-warning" style="font-size:0.73rem;">Bloque de 4</span>
+            </div>
+
+            <div class="custom-pred-form">
+              <div class="custom-pred-field">
+                <label for="jugCustomNumero" class="astro-field-label">Tu número (4 cifras)</label>
+                <div style="display:flex;gap:0.4rem;">
+                  <input type="text" id="jugCustomNumero" maxlength="4" class="custom-pred-num-input" placeholder="Ej. 1402" autocomplete="off">
+                  <button type="button" id="btnJugCustomAzar" class="btn-action" title="Generar un número de 4 cifras al azar">🎲 Azar</button>
+                </div>
+              </div>
+
+              <div class="custom-pred-field">
+                <label for="jugCustomPredictor" class="astro-field-label">Combinar con Predictor</label>
+                <select id="jugCustomPredictor" class="time-select" style="width:100%;padding:0.48rem 0.6rem;font-size:0.84rem;">
+                  <option value="secuencial">🔁 Predictor Secuencial (N-gramas)</option>
+                  <option value="polinomico">📈 Predictor Polinómico (5 Fórmulas)</option>
+                  <option value="adaptativo">🧠 Adaptativo &amp; Semanal (10 Expertos)</option>
+                  <option value="pronosticos">⚡ Pronósticos IA (JEV + Distancias)</option>
+                  <option value="quant">🧪 Lab Cuantitativo (ML)</option>
+                </select>
+              </div>
+
+              <div class="custom-pred-field" style="min-width:130px;">
+                <label for="jugCustomLoteria" class="astro-field-label">Lotería</label>
+                <select id="jugCustomLoteria" class="time-select" style="width:100%;padding:0.48rem 0.6rem;font-size:0.84rem;">
+                  <option value="luna">🌙 Astro Luna</option>
+                  <option value="sol">☀️ Astro Sol</option>
+                </select>
+              </div>
+
+              <div class="custom-pred-field" style="min-width:140px;">
+                <label for="jugCustomFecha" class="astro-field-label">Fecha sorteo</label>
+                <input type="date" id="jugCustomFecha" class="time-select" style="width:100%;padding:0.46rem 0.55rem;font-size:0.82rem;">
+              </div>
+
+              <div class="custom-pred-field" style="min-width:125px;">
+                <label for="jugCustomSigno" class="astro-field-label">Signo</label>
+                <select id="jugCustomSigno" class="time-select" style="width:100%;padding:0.48rem 0.55rem;font-size:0.82rem;">
+                  <option value="TODOS">TODOS</option>
+                  <option value="SUGERIDO">✨ Sugerido</option>
+                  <option value="Aries">Aries</option>
+                  <option value="Tauro">Tauro</option>
+                  <option value="Geminis">Geminis</option>
+                  <option value="Cancer">Cancer</option>
+                  <option value="Leo">Leo</option>
+                  <option value="Virgo">Virgo</option>
+                  <option value="Libra">Libra</option>
+                  <option value="Escorpion">Escorpion</option>
+                  <option value="Sagitario">Sagitario</option>
+                  <option value="Capricornio">Capricornio</option>
+                  <option value="Acuario">Acuario</option>
+                  <option value="Piscis">Piscis</option>
+                </select>
+              </div>
+
+              <div class="custom-pred-field" style="max-width:110px;">
+                <label for="jugCustomValor" class="astro-field-label">Valor</label>
+                <input type="number" id="jugCustomValor" class="time-select" style="width:100%;padding:0.46rem 0.5rem;font-size:0.82rem;font-family:var(--font-mono);" value="1000" min="100" step="100">
+              </div>
+
+              <div class="custom-pred-field" style="display:flex;align-items:flex-end;">
+                <button type="button" id="btnJugCustomGenerar" class="btn-action primary" style="width:100%;justify-content:center;padding:0.52rem 1rem;font-weight:800;">
+                  ✨ Generar 4 Posibilidades
+                </button>
+              </div>
+            </div>
+
+            <!-- Resultados de las 4 posibilidades -->
+            <div id="jugCustomResultadosWrap" style="display:none;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-subtle);">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">
+                <div id="jugCustomResumenInfo" style="font-size:0.82rem;color:var(--text-muted);"></div>
+                <button type="button" id="btnJugCustomGuardarBloque" class="btn-action primary" style="font-size:0.8rem;">
+                  💾 Guardar Bloque Completo (4) en Mis Jugadas
+                </button>
+              </div>
+              <div id="jugCustomCardsGrid" class="custom-pred-grid"></div>
+            </div>
+          </div>
+
+          <!-- CABECERA Y CONTROLES DE FILTRO -->
+          <div class="card-panel" style="margin-bottom:1.25rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
+              <div class="panel-title">
+                <span style="font-size:1.35rem;">🎫</span>
+                <div>
+                  <h3 style="font-size:1.2rem;font-weight:800;">Mis Jugadas Guardadas &amp; Verificador de Aciertos</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;">
+                    Aquí se guardan en tu cuenta los números que selecciones desde cualquier predictor. Filtra por fecha, compara aciertos contra los sorteos reales y exporta en bloques de 4 (máx. 5 bloques por TXT).
+                  </p>
+                </div>
+              </div>
+
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+                <button type="button" id="btnNuevaJugadaManual" class="btn-action primary">
+                  <span>➕ Guardar Número</span>
+                </button>
+                <button type="button" id="btnRefrescarJugadas" class="btn-action" title="Recargar jugadas desde Supabase">
+                  <span>🔄 Actualizar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Barra de Filtros -->
+            <div class="jugadas-filters-bar">
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <label for="jugFiltroDesde" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Desde:</label>
+                <input type="date" id="jugFiltroDesde" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
+                <label for="jugFiltroHasta" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Hasta:</label>
+                <input type="date" id="jugFiltroHasta" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
+                <div class="segmented-control" id="jugRangoRapido">
+                  <button type="button" class="segmented-btn" data-jug-rango="hoy">Hoy</button>
+                  <button type="button" class="segmented-btn" data-jug-rango="7d">7 días</button>
+                  <button type="button" class="segmented-btn" data-jug-rango="mes">Mes</button>
+                  <button type="button" class="segmented-btn active" data-jug-rango="todas">Todas</button>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <select id="jugFiltroLoteria" class="time-select" style="font-size:0.79rem;padding:0.34rem 0.55rem;">
+                  <option value="todas">Lotería: Todas</option>
+                  <option value="luna">🌙 Astro Luna</option>
+                  <option value="sol">☀️ Astro Sol</option>
+                </select>
+                <select id="jugFiltroEstado" class="time-select" style="font-size:0.79rem;padding:0.34rem 0.55rem;">
+                  <option value="todos">Estado: Todos</option>
+                  <option value="acierto">🏆 Con algún acierto</option>
+                  <option value="pendiente">⏳ Pendientes</option>
+                  <option value="sin_acierto">Sin acierto</option>
+                </select>
+                <input type="text" id="jugFiltroSearch" class="search-input" style="max-width:190px;padding:0.36rem 0.7rem;font-size:0.79rem;" placeholder="Buscar número / signo...">
+              </div>
+            </div>
+
+            <!-- KPIs del Usuario -->
+            <div id="jugKpiGrid" class="res-kpi-grid"></div>
+          </div>
+
+          <!-- PANEL EXPORTADOR TXT (BLOQUES DE 4, MÁX 5 BLOQUES = 20 POR TXT) -->
+          <div class="card-panel jugadas-export-panel" style="margin-bottom:1.25rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;margin-bottom:0.65rem;">
+              <div class="panel-title">
+                <span style="font-size:1.2rem;">📄</span>
+                <div>
+                  <h3 style="font-size:1.02rem;font-weight:800;">Exportador de TXT (Bloques de 4 · Máx. 5 Bloques / 20 Jugadas por Archivo)</h3>
+                  <p id="jugExportResumen" style="font-size:0.78rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Selecciona una o más jugadas en la tabla inferior para preparar los archivos TXT.
+                  </p>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" id="btnJugSelVisibles" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">☑ Sel. Visibles</button>
+                <button type="button" id="btnJugSelPendientes" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">⏳ Sel. Pendientes</button>
+                <button type="button" id="btnJugLimpiarSel" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">☐ Limpiar</button>
+                <button type="button" id="btnJugEliminarSel" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;color:var(--accent-rose);border-color:rgba(244,63,94,0.35);">🗑️ Eliminar Sel.</button>
+              </div>
+            </div>
+
+            <div id="jugExportAviso" class="jugadas-split-alert" style="display:none;"></div>
+
+            <div id="jugExportActions" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;"></div>
+
+            <div id="jugExportPreviewWrap" style="display:none;margin-top:0.85rem;">
+              <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">
+                Vista previa de los archivos TXT generados
+              </div>
+              <div id="jugExportPreviewGrid" class="jugadas-preview-grid"></div>
+            </div>
+          </div>
+
+          <!-- TABLA DE JUGADAS Y COMPARACIÓN DE ACIERTOS -->
+          <div class="card-panel" style="margin-bottom:2rem;">
+            <div class="panel-header" style="margin-bottom:0.75rem;">
+              <div class="panel-title">
+                <span style="font-size:1.2rem;">📋</span>
+                <div>
+                  <h3 style="font-size:1.05rem;font-weight:800;">Registro de Jugadas y Comparación contra Sorteos Reales</h3>
+                  <p style="font-size:0.78rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Cada jugada se cruza automáticamente con el resultado oficial de la fecha y lotería elegida (acierto de 4C, 3C fin, 2C fin y signo).
+                  </p>
+                </div>
+              </div>
+              <span id="jugTablaBadge" class="badge badge-info" style="font-size:0.75rem;">0 jugadas</span>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table" id="tableMisJugadas" style="font-size:0.8rem;">
+                <thead>
+                  <tr>
+                    <th style="width:36px;text-align:center;">
+                      <input type="checkbox" id="chkJugadasAll" title="Seleccionar / deseleccionar todas las visibles">
+                    </th>
+                    <th>Fecha Sorteo</th>
+                    <th>Lotería</th>
+                    <th>Número</th>
+                    <th>Signo</th>
+                    <th>Valor</th>
+                    <th>Origen</th>
+                    <th>Resultado Real</th>
+                    <th>Acierto</th>
+                    <th>Creado el</th>
+                    <th style="text-align:center;">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyMisJugadas"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
       </div>
     </main>
 
+  </div>
+
+  <!-- Modal para guardar jugada predicha -->
+  <div id="modalGuardarJugada" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalJugadaTitle">
+    <div class="astro-modal-card">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalJugadaTitle" style="font-size:1.1rem;font-weight:800;">Guardar Número Predicho</h3>
+          <p id="modalJugadaOrigenSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Origen: Predictor</p>
+        </div>
+        <button type="button" id="btnCerrarModalJugada" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formGuardarJugada" class="astro-modal-body">
+        <div class="astro-modal-num-row">
+          <div style="flex:1;">
+            <label for="modalJugadaNumero" class="astro-field-label">Número (4 cifras)</label>
+            <input type="text" id="modalJugadaNumero" maxlength="4" pattern="[0-9]{4}" required class="astro-modal-num-input" placeholder="0000" autocomplete="off">
+          </div>
+          <div style="flex:1;">
+            <label for="modalJugadaLoteria" class="astro-field-label">Lotería</label>
+            <select id="modalJugadaLoteria" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+              <option value="luna">🌙 Astro Luna</option>
+              <option value="sol">☀️ Astro Sol</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalJugadaFecha" class="astro-field-label">Fecha del sorteo</label>
+            <input type="date" id="modalJugadaFecha" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+          </div>
+          <div>
+            <label for="modalJugadaSigno" class="astro-field-label">Signo</label>
+            <select id="modalJugadaSigno" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+              <option value="TODOS">TODOS</option>
+              <option value="Aries">Aries</option>
+              <option value="Tauro">Tauro</option>
+              <option value="Geminis">Geminis</option>
+              <option value="Cancer">Cancer</option>
+              <option value="Leo">Leo</option>
+              <option value="Virgo">Virgo</option>
+              <option value="Libra">Libra</option>
+              <option value="Escorpion">Escorpion</option>
+              <option value="Sagitario">Sagitario</option>
+              <option value="Capricornio">Capricornio</option>
+              <option value="Acuario">Acuario</option>
+              <option value="Piscis">Piscis</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+            <label for="modalJugadaValor" class="astro-field-label" style="margin:0;">Valor de apuesta (COP)</label>
+            <div style="display:flex;gap:0.3rem;">
+              <button type="button" class="btn-action jug-val-chip" data-jug-val="500">$500</button>
+              <button type="button" class="btn-action jug-val-chip" data-jug-val="1000">$1.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-jug-val="2000">$2.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-jug-val="5000">$5.000</button>
+            </div>
+          </div>
+          <input type="number" id="modalJugadaValor" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;font-family:var(--font-mono);" value="1000" min="100" max="10000000" step="100" required>
+        </div>
+
+        <div id="modalJugadaPreviewTxt" class="astro-modal-txt-preview">
+          Línea TXT: <strong>0000 1000 TODOS</strong>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnModalVerVecinos" class="btn-action" style="font-size:0.78rem;margin-right:auto;" title="Consultar historial de vecinos de este número">
+            🔮 Ver Vecinos
+          </button>
+          <button type="button" id="btnCancelarModalJugada" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarGuardarJugada" class="btn-action primary">💾 Guardar Jugada</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para guardar un bloque completo desde cualquier predictor -->
+  <div id="modalGuardarLote" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalLoteTitle">
+    <div class="astro-modal-card" style="max-width:540px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalLoteTitle" style="font-size:1.08rem;font-weight:800;">Enviar Bloque a Mis Jugadas</h3>
+          <p id="modalLoteSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Se guardarán múltiples números en un solo paso</p>
+        </div>
+        <button type="button" id="btnCerrarModalLote" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formGuardarLote" class="astro-modal-body">
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalLoteLoteria" class="astro-field-label">Lotería</label>
+            <select id="modalLoteLoteria" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;" required>
+              <option value="luna">🌙 Astro Luna</option>
+              <option value="sol">☀️ Astro Sol</option>
+            </select>
+          </div>
+          <div>
+            <label for="modalLoteFecha" class="astro-field-label">Fecha del sorteo</label>
+            <input type="date" id="modalLoteFecha" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;" required>
+          </div>
+        </div>
+
+        <div id="modalLoteFechasAutoNota" style="display:none;font-size:0.75rem;color:var(--accent-cyan);background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:var(--radius-sm);padding:0.45rem 0.7rem;">
+          📅 Cada número de este cronograma conservará su propia fecha proyectada (o puedes sobrescribirla arriba).
+          <label style="display:inline-flex;align-items:center;gap:0.35rem;margin-left:0.5rem;cursor:pointer;font-weight:700;">
+            <input type="checkbox" id="chkModalLoteUsarFechasPropias" checked> Usar fecha de cada día
+          </label>
+        </div>
+
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalLoteSigno" class="astro-field-label">Signo para el bloque</label>
+            <select id="modalLoteSigno" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;" required>
+              <option value="TODOS">TODOS (todos los números)</option>
+              <option value="SUGERIDO">✨ Signo sugerido de cada número</option>
+              <option value="Aries">Aries</option>
+              <option value="Tauro">Tauro</option>
+              <option value="Geminis">Geminis</option>
+              <option value="Cancer">Cancer</option>
+              <option value="Leo">Leo</option>
+              <option value="Virgo">Virgo</option>
+              <option value="Libra">Libra</option>
+              <option value="Escorpion">Escorpion</option>
+              <option value="Sagitario">Sagitario</option>
+              <option value="Capricornio">Capricornio</option>
+              <option value="Acuario">Acuario</option>
+              <option value="Piscis">Piscis</option>
+            </select>
+          </div>
+          <div>
+            <label for="modalLoteValor" class="astro-field-label">Valor por jugada (COP)</label>
+            <input type="number" id="modalLoteValor" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;font-family:var(--font-mono);" value="1000" min="100" max="10000000" step="100" required>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Números incluidos (clic en × para quitar)</span>
+            <span id="modalLoteCountBadge" class="badge badge-info" style="font-size:0.7rem;">0 números</span>
+          </div>
+          <div id="modalLoteChips" class="lote-chips-wrap"></div>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalLote" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarGuardarLote" class="btn-action primary">💾 Guardar Bloque en Mis Jugadas</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Menú rápido flotante al hacer clic en cualquier número -->

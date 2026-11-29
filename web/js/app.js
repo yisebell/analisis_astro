@@ -80,6 +80,21 @@
       data: null,
       cacheKey: null,
       loading: false
+    },
+    jugadas: {
+      items: [],
+      loaded: false,
+      loading: false,
+      selectedIds: new Set(),
+      filtroDesde: '',
+      filtroHasta: '',
+      filtroLoteria: 'todas',
+      filtroEstado: 'todos',
+      filtroSearch: '',
+      showPreview: false,
+      modalOrigen: 'Manual',
+      customResult: null,
+      lotePending: null
     }
   };
 
@@ -335,6 +350,25 @@
     if (!pop) return;
 
     document.addEventListener('click', (e) => {
+      // Prioridad 1: Clic en cualquier número 4C predicho -> abrir Modal de Guardar Jugada
+      const predTrigger = e.target.closest('.pred-save-trigger');
+      if (predTrigger) {
+        const rawNum = (predTrigger.getAttribute('data-save-num') || predTrigger.textContent || '').replace(/[^0-9]/g, '');
+        if (rawNum.length === 4) {
+          e.preventDefault();
+          e.stopPropagation();
+          pop.style.display = 'none';
+          abrirModalGuardarJugada({
+            numero: rawNum,
+            signo: predTrigger.getAttribute('data-save-signo') || '',
+            fecha: predTrigger.getAttribute('data-save-fecha') || '',
+            origen: predTrigger.getAttribute('data-save-origen') || 'Predictor',
+            loteria: predTrigger.getAttribute('data-save-loteria') || ''
+          });
+          return;
+        }
+      }
+
       const pill = e.target.closest('.number-pill');
       if (pill) {
         const raw = (pill.textContent || '').replace(/[^0-9]/g, '');
@@ -1134,6 +1168,9 @@
         }
       });
     }
+
+    // Modal Guardar Jugada & Pestaña Mis Jugadas
+    setupJugadasEvents();
   }
 
   // ============================================================================
@@ -1218,6 +1255,7 @@
 
     recalcularYRenderizar();
     await cargarListaPredeterminadaEvaluador(false);
+    cargarJugadasUsuario(true);
     mostrarToast('Datos cargados exitosamente', 'success');
   }
 
@@ -1344,7 +1382,8 @@
       secuencial: ['Predictor Secuencial', 'Análisis de patrones hacia atrás (N-gramas) y predicción según repeticiones históricas'],
       polinomico: ['Predictor Polinómico + Híbrido Secuencial', 'Modelado de dígitos en aumento modular (Base 10) con 4 fórmulas polinómicas + F5 Híbrida Secuencial'],
       adaptativo: ['Predictor Adaptativo & Módulo Semanal', 'Ensamble bayesiano día a día (10 expertos + contexto Sol↔Luna) y proyecciones por rango de días'],
-      quant: ['Laboratorio Cuantitativo & ML', 'Auditoría forense (χ², FDR, CUSUM), Arena Walk-Forward de 6 modelos y Cartera Óptima 2C/3C']
+      quant: ['Laboratorio Cuantitativo & ML', 'Auditoría forense (χ², FDR, CUSUM), Arena Walk-Forward de 6 modelos y Cartera Óptima 2C/3C'],
+      jugadas: ['Mis Jugadas & Comparador de Aciertos', 'Registros guardados por usuario, verificación contra resultados reales y exportación TXT en bloques de 4 (máx. 5 bloques/archivo)']
     };
 
     if (titulos[tabId]) {
@@ -1495,6 +1534,7 @@
       case 'polinomico': renderPolinomico(); break;
       case 'adaptativo': renderAdaptativo(); break;
       case 'quant': cargarYRenderizarQuant(false); break;
+      case 'jugadas': cargarYRenderizarJugadas(); break;
     }
   }
 
@@ -3258,8 +3298,8 @@
                 Pick Top #${idx + 1}
               </div>
               
-              <!-- Balotas del número -->
-              <div style="display:flex;align-items:center;gap:0.4rem;margin:0.75rem 0;">
+              <!-- Balotas del número (clic para guardar jugada) -->
+              <div class="pred-save-trigger" data-save-num="${c.numero}" data-save-signo="${c.signo || ''}" data-save-origen="Pronósticos IA (Top 5)" title="Clic para guardar #${c.numero} en Mis Jugadas" style="display:flex;align-items:center;gap:0.4rem;margin:0.75rem 0;border-radius:var(--radius-sm);padding:0.2rem;">
                 <div class="ball" style="width:36px;height:36px;font-size:1.15rem;box-shadow:0 0 10px rgba(99,102,241,0.5);">${digs[0]}</div>
                 <div class="ball" style="width:36px;height:36px;font-size:1.15rem;box-shadow:0 0 10px rgba(99,102,241,0.5);">${digs[1]}</div>
                 <div class="ball" style="width:36px;height:36px;font-size:1.15rem;box-shadow:0 0 10px rgba(6,182,212,0.5);">${digs[2]}</div>
@@ -3300,7 +3340,7 @@
         tbody.innerHTML = combs.map((c, idx) => `
           <tr>
             <td><span class="badge ${idx < 5 ? 'badge-warning' : idx < 10 ? 'badge-info' : 'badge-primary'}">#${c.rank}</span></td>
-            <td><span class="number-pill" style="font-size:1.1rem;font-weight:800;letter-spacing:0.1em;">${c.numero}</span></td>
+            <td><span class="number-pill pred-save-trigger" data-save-num="${c.numero}" data-save-signo="${c.signo || ''}" data-save-origen="Pronósticos IA (Top 20)" title="Clic para guardar #${c.numero} en Mis Jugadas" style="font-size:1.1rem;font-weight:800;letter-spacing:0.1em;">${c.numero}</span></td>
             <td><span class="number-pill" style="border-color:var(--primary);">${c.parIni}</span> <span style="font-size:0.72rem;color:var(--text-dim);">(${c.atrasoIni}s)</span></td>
             <td><span class="number-pill" style="border-color:var(--accent-cyan);">${c.parFin}</span> <span style="font-size:0.72rem;color:var(--text-dim);">(${c.atrasoFin}s)</span></td>
             <td><span class="sign-badge" style="padding:0.15rem 0.45rem;font-size:0.75rem;">${renderSignoWithIcon(c.signo, 14)}</span></td>
@@ -3502,7 +3542,7 @@
     container.innerHTML = proms.map((p, idx) => `
       <div class="pred-item">
         <div class="pred-top">
-          <div class="pred-number">${p.num}</div>
+          <div class="pred-number pred-save-trigger" data-save-num="${p.num}" data-save-origen="Pronósticos IA (4C)" title="Clic para guardar #${p.num} en Mis Jugadas">${p.num}</div>
           <div class="pred-score">${p.score}% Prob.</div>
         </div>
         <div class="pred-reasons">
@@ -3612,6 +3652,10 @@
     const numEstrella = document.getElementById('secuencialNumeroEstrella');
     if (numEstrella) {
       numEstrella.textContent = dataSec.consolidado.numeroEstrella;
+      numEstrella.classList.add('pred-save-trigger');
+      numEstrella.setAttribute('data-save-num', dataSec.consolidado.numeroEstrella);
+      numEstrella.setAttribute('data-save-origen', 'Predictor Secuencial (Estrella)');
+      numEstrella.setAttribute('title', `Clic para guardar #${dataSec.consolidado.numeroEstrella} en Mis Jugadas`);
     }
 
     const badgeFuerza = document.getElementById('badgeFuerzaSecuencia');
@@ -3654,7 +3698,7 @@
     const contAlt = document.getElementById('secuencialAlternativos');
     if (contAlt) {
       contAlt.innerHTML = dataSec.consolidado.alternativos.map(num => `
-        <span class="comb-tag" style="font-size:0.95rem;padding:0.3rem 0.75rem;cursor:pointer;" title="Número alternativo sugerido">
+        <span class="comb-tag pred-save-trigger" data-save-num="${num}" data-save-origen="Predictor Secuencial (Alternativo)" style="font-size:0.95rem;padding:0.3rem 0.75rem;cursor:pointer;" title="Clic para guardar #${num} en Mis Jugadas">
           ${num}
         </span>
       `).join('');
@@ -3780,7 +3824,7 @@
             </div>
 
             <div class="convergencia-number-row">
-              <div class="convergencia-number">${numeroHtml}</div>
+              <div class="convergencia-number pred-save-trigger" data-save-num="${item.numero}" data-save-signo="${item.signo || ''}" data-save-origen="Predictor Secuencial (Oro #${item.rank})" title="Clic para guardar #${item.numero} en Mis Jugadas">${numeroHtml}</div>
               <div class="convergencia-score-tag" title="Score de Convergencia Multidimensional">${item.score}%</div>
             </div>
 
@@ -4083,6 +4127,10 @@
     const badgeConsenso = document.getElementById('polyBadgeConsenso');
     if (badgeConsenso) {
       badgeConsenso.textContent = `Consenso: #${poly.numeroConsenso}`;
+      badgeConsenso.classList.add('pred-save-trigger');
+      badgeConsenso.setAttribute('data-save-num', poly.numeroConsenso);
+      badgeConsenso.setAttribute('data-save-origen', 'Predictor Polinómico (Consenso)');
+      badgeConsenso.setAttribute('title', `Clic para guardar #${poly.numeroConsenso} en Mis Jugadas`);
     }
 
     // 3. Cadena cronológica (Más Antiguo -> Más Actual)
@@ -4173,7 +4221,7 @@
               ${pred.esMejorBacktest ? '<span class="badge badge-warning" style="font-size:0.68rem;">★ Mejor Backtest</span>' : `<span class="badge" style="font-size:0.68rem;">Opción #${idx + 1}</span>`}
             </div>
 
-            <div class="poly-pred-number" style="color:${pred.color};">${pred.numero}</div>
+            <div class="poly-pred-number pred-save-trigger" data-save-num="${pred.numero}" data-save-origen="Predictor Polinómico (${pred.code})" title="Clic para guardar #${pred.numero} en Mis Jugadas" style="color:${pred.color};">${pred.numero}</div>
 
             <div style="font-size:0.76rem;color:var(--text-muted);line-height:1.35;">
               ${pred.subtitulo}
@@ -4443,7 +4491,7 @@
 
       const top4Html = adp.top4C.slice(0, 8).map(item => `
         <span class="adp-pick-chip">
-          <span class="number-pill" data-num="${item.numero}" title="Analizar ${item.numero}">${item.numero}</span>
+          <span class="number-pill pred-save-trigger" data-num="${item.numero}" data-save-num="${item.numero}" data-save-signo="${item.signoSugerido || ''}" data-save-fecha="${adp.fechaProx}" data-save-origen="Adaptativo & Semanal (Top 4C)" title="Clic para guardar #${item.numero} en Mis Jugadas">${item.numero}</span>
           <span class="chip-meta">${item.lift.toFixed(2)}×${item.signoSugerido ? ' · ' + item.signoSugerido.slice(0, 3) : ''}</span>
         </span>
       `).join('');
@@ -4470,7 +4518,7 @@
           </div>
 
           <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-            <span class="adp-star-number number-pill" data-num="${adp.numeroEstrella}" style="background:none;border:none;padding:0;cursor:pointer;" title="Analizar #${adp.numeroEstrella}">${adp.numeroEstrella}</span>
+            <span class="adp-star-number number-pill pred-save-trigger" data-num="${adp.numeroEstrella}" data-save-num="${adp.numeroEstrella}" data-save-signo="${topSigno ? topSigno.signo : ''}" data-save-fecha="${adp.fechaProx}" data-save-origen="Adaptativo & Semanal (Estrella)" style="background:none;border:none;padding:0;cursor:pointer;" title="Clic para guardar #${adp.numeroEstrella} en Mis Jugadas">${adp.numeroEstrella}</span>
             ${topSigno ? `<div style="font-size:0.95rem;font-weight:700;">${renderSignoWithIcon(topSigno.signo, 18)} <span style="font-size:0.76rem;color:var(--text-muted);">(${topSigno.pct}%)</span></div>` : ''}
           </div>
 
@@ -4548,7 +4596,7 @@
     if (hTopGrid) {
       const box4C = hData.top4C.map(x => `
         <span class="adp-pick-chip">
-          <span class="number-pill" data-num="${x.numero}">${x.numero}</span>
+          <span class="number-pill pred-save-trigger" data-num="${x.numero}" data-save-num="${x.numero}" data-save-signo="${x.signo || ''}" data-save-fecha="${hData.fechaInicio}" data-save-origen="Adaptativo (Rango ${hData.H}d)" title="Clic para guardar #${x.numero} en Mis Jugadas">${x.numero}</span>
           <span class="chip-meta">${(x.prob * 100).toFixed(2)}% (${x.lift.toFixed(2)}×)</span>
         </span>
       `).join('');
@@ -4603,7 +4651,7 @@
           <tr>
             <td><span class="badge ${d.h === 1 ? 'badge-warning' : ''}" style="font-size:0.72rem;">Día +${d.h} (${d.dia})</span></td>
             <td class="col-mono" style="white-space:nowrap;">${formatearFechaHumana(d.fecha)}</td>
-            <td><span class="number-pill" data-num="${d.numero}">${d.numero}</span></td>
+            <td><span class="number-pill pred-save-trigger" data-num="${d.numero}" data-save-num="${d.numero}" data-save-signo="${d.signo || ''}" data-save-fecha="${d.fecha}" data-save-origen="Adaptativo (Día +${d.h} ${d.dia})" title="Clic para guardar #${d.numero} (${d.fecha}) en Mis Jugadas">${d.numero}</span></td>
             <td>${d.signo ? renderSignoWithIcon(d.signo, 14) : '-'}</td>
             <td class="col-mono" style="font-size:0.76rem;">${topDigStr}</td>
             <td class="col-mono"><strong style="color:var(--accent-emerald);">${d.top2C.par}</strong> <span style="color:var(--text-muted);font-size:0.72rem;">(${(d.top2C.prob * 100).toFixed(2)}%)</span></td>
@@ -4823,7 +4871,7 @@
             <span class="sign-badge" style="padding:0.15rem 0.5rem;font-size:0.74rem;">${renderSignoWithIcon(t.signo, 14)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="portfolio-ticket-num number-pill" style="background:transparent;border:none;padding:0;">${t.numero}</span>
+            <span class="portfolio-ticket-num number-pill pred-save-trigger" data-save-num="${t.numero}" data-save-signo="${t.signo || ''}" data-save-origen="Lab Cuantitativo (Cartera #${t.rank})" title="Clic para guardar #${t.numero} en Mis Jugadas" style="background:transparent;border:none;padding:0;">${t.numero}</span>
             <span class="col-mono" style="font-size:0.82rem;color:var(--accent-emerald);">${t.prob_4c_rel}% rel</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
@@ -4867,7 +4915,7 @@
             <td class="col-mono">${m.hits_2c} / ${m.hits_3c} / ${m.hits_4c}</td>
             <td class="col-mono" style="color:${m.roi_todos_pct >= 0 ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${m.roi_todos_pct >= 0 ? '+' : ''}${m.roi_todos_pct}%</td>
             <td class="col-mono">${m.id === 'm5_ensamble' ? '—' : m.peso_ensamble_pct + '%'}</td>
-            <td><span class="number-pill">${m.next_pick}</span> <span style="font-size:0.7rem;color:var(--text-muted);">${m.next_signo}</span></td>
+            <td><span class="number-pill pred-save-trigger" data-save-num="${m.next_pick}" data-save-signo="${m.next_signo || ''}" data-save-origen="Lab Cuantitativo (${m.nombre})" title="Clic para guardar #${m.next_pick} en Mis Jugadas">${m.next_pick}</span> <span style="font-size:0.7rem;color:var(--text-muted);">${m.next_signo}</span></td>
           </tr>
         `;
       }).join('');
@@ -4996,6 +5044,1456 @@
       navigator.clipboard.writeText(contenido).catch(() => {});
     }
     mostrarToast(`Cartera descargada (${nombre}) y copiada al portapapeles`, 'success');
+  }
+
+  // ============================================================================
+  // 11. MODAL GUARDAR JUGADA & PESTAÑA MIS JUGADAS (ACIERTOS + EXPORTAR TXT)
+  // ============================================================================
+  function fechaHoyLocalISO() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function normalizarSignoParaCombo(raw) {
+    const s = String(raw || '').trim();
+    if (!s || s.toUpperCase() === 'TODOS') return 'TODOS';
+    const clean = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const mapa = {
+      aries: 'Aries', tauro: 'Tauro', geminis: 'Geminis', cancer: 'Cancer',
+      leo: 'Leo', virgo: 'Virgo', libra: 'Libra', escorpion: 'Escorpion',
+      escorpio: 'Escorpion', sagitario: 'Sagitario', capricornio: 'Capricornio',
+      acuario: 'Acuario', piscis: 'Piscis'
+    };
+    return mapa[clean] || 'TODOS';
+  }
+
+  function signoParaTxt(signo) {
+    const s = normalizarSignoParaCombo(signo);
+    return s.toUpperCase();
+  }
+
+  function actualizarPreviewLineaModal() {
+    const numEl = document.getElementById('modalJugadaNumero');
+    const sigEl = document.getElementById('modalJugadaSigno');
+    const valEl = document.getElementById('modalJugadaValor');
+    const prevEl = document.getElementById('modalJugadaPreviewTxt');
+    if (!prevEl) return;
+    const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '').padEnd(4, '0').slice(0, 4);
+    const val = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+    const sig = signoParaTxt(sigEl ? sigEl.value : 'TODOS');
+    prevEl.innerHTML = `Línea TXT: <strong>${num} ${val} ${sig}</strong>`;
+  }
+
+  function abrirModalGuardarJugada(opts = {}) {
+    const backdrop = document.getElementById('modalGuardarJugada');
+    if (!backdrop) return;
+
+    const numEl = document.getElementById('modalJugadaNumero');
+    const lotEl = document.getElementById('modalJugadaLoteria');
+    const fecEl = document.getElementById('modalJugadaFecha');
+    const sigEl = document.getElementById('modalJugadaSigno');
+    const valEl = document.getElementById('modalJugadaValor');
+    const subEl = document.getElementById('modalJugadaOrigenSub');
+    const titEl = document.getElementById('modalJugadaTitle');
+
+    const num = String(opts.numero || '').replace(/[^0-9]/g, '').slice(0, 4);
+    const origen = opts.origen || 'Manual';
+    state.jugadas.modalOrigen = origen;
+
+    const lotDef = (opts.loteria === 'luna' || opts.loteria === 'sol')
+      ? opts.loteria
+      : (state.loteria === 'sol' ? 'sol' : 'luna');
+
+    const fechaDef = (opts.fecha && /^\d{4}-\d{2}-\d{2}$/.test(opts.fecha))
+      ? opts.fecha
+      : fechaHoyLocalISO();
+
+    const signoDef = opts.signo ? normalizarSignoParaCombo(opts.signo) : 'TODOS';
+
+    if (numEl) numEl.value = num;
+    if (lotEl) lotEl.value = lotDef;
+    if (fecEl) fecEl.value = fechaDef;
+    if (sigEl) sigEl.value = signoDef;
+    if (valEl && (!valEl.value || parseInt(valEl.value, 10) < 100)) valEl.value = '1000';
+    if (titEl) titEl.textContent = num ? `Guardar Número #${num}` : 'Registrar Nueva Jugada';
+    if (subEl) subEl.textContent = `Origen: ${origen}`;
+
+    actualizarPreviewLineaModal();
+    backdrop.style.display = 'flex';
+    if (numEl && !num) {
+      setTimeout(() => numEl.focus(), 30);
+    } else if (fecEl) {
+      setTimeout(() => fecEl.focus(), 30);
+    }
+  }
+
+  function cerrarModalGuardarJugada() {
+    const backdrop = document.getElementById('modalGuardarJugada');
+    if (backdrop) backdrop.style.display = 'none';
+  }
+
+  async function guardarJugadaDesdeModal(e) {
+    e.preventDefault();
+    const numEl = document.getElementById('modalJugadaNumero');
+    const lotEl = document.getElementById('modalJugadaLoteria');
+    const fecEl = document.getElementById('modalJugadaFecha');
+    const sigEl = document.getElementById('modalJugadaSigno');
+    const valEl = document.getElementById('modalJugadaValor');
+    const btn = document.getElementById('btnConfirmarGuardarJugada');
+
+    const numero = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
+    if (numero.length !== 4) {
+      mostrarToast('El número debe tener exactamente 4 dígitos.', 'error');
+      return;
+    }
+    const loteria = (lotEl && lotEl.value === 'sol') ? 'sol' : 'luna';
+    const fecha_sorteo = (fecEl && fecEl.value) || fechaHoyLocalISO();
+    const signo = normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS');
+    const valor = parseInt((valEl && valEl.value) || '1000', 10);
+    if (isNaN(valor) || valor < 100) {
+      mostrarToast('El valor debe ser al menos $100.', 'error');
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    try {
+      const res = await apiFetch('/api/jugadas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loteria,
+          fecha_sorteo,
+          numero,
+          signo,
+          valor,
+          origen: state.jugadas.modalOrigen || 'Manual'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.detail || data.error || 'No se pudo guardar la jugada');
+      }
+
+      if (data.jugada) {
+        state.jugadas.items.unshift(data.jugada);
+        state.jugadas.items.sort((a, b) =>
+          (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
+          (b.created_at || '').localeCompare(a.created_at || '')
+        );
+        state.jugadas.loaded = true;
+        actualizarBadgeJugadas();
+        if (state.tab === 'jugadas') renderMisJugadas();
+      }
+      cerrarModalGuardarJugada();
+      mostrarToast(`Jugada #${numero} (${signo}, ${loteria === 'luna' ? 'Luna' : 'Sol'} · ${fecha_sorteo}) guardada`, 'success');
+    } catch (err) {
+      mostrarToast(`Error al guardar jugada: ${err.message}`, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '💾 Guardar Jugada'; }
+    }
+  }
+
+  function actualizarBadgeJugadas() {
+    const b = document.getElementById('navBadgeJugadas');
+    if (b) b.textContent = String((state.jugadas.items || []).length);
+  }
+
+  async function cargarJugadasUsuario(silencioso = false) {
+    if (state.jugadas.loading) return;
+    state.jugadas.loading = true;
+    try {
+      const res = await apiFetch(`/api/jugadas?t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.detail || data.error || 'Error cargando jugadas');
+      }
+      state.jugadas.items = Array.isArray(data.jugadas) ? data.jugadas : [];
+      state.jugadas.loaded = true;
+      // Limpiar IDs seleccionados que ya no existen
+      const validIds = new Set(state.jugadas.items.map(j => j.id));
+      state.jugadas.selectedIds.forEach(id => {
+        if (!validIds.has(id)) state.jugadas.selectedIds.delete(id);
+      });
+      actualizarBadgeJugadas();
+      if (state.tab === 'jugadas') renderMisJugadas();
+    } catch (err) {
+      if (!silencioso) {
+        mostrarToast(`No se pudieron cargar tus jugadas: ${err.message}`, 'error');
+      }
+    } finally {
+      state.jugadas.loading = false;
+    }
+  }
+
+  async function cargarYRenderizarJugadas() {
+    if (!state.jugadas.loaded) {
+      await cargarJugadasUsuario(false);
+    }
+    renderMisJugadas();
+  }
+
+  function obtenerMapaSorteosPorFecha(loteria) {
+    const map = new Map();
+    if (!state.data || !Array.isArray(state.data[loteria])) return map;
+    state.data[loteria].forEach(s => {
+      if (s && s.f) map.set(s.f, s);
+    });
+    return map;
+  }
+
+  function evaluarAciertoJugada(jugada, mapasSorteos) {
+    const mapa = mapasSorteos[jugada.loteria];
+    const real = mapa ? mapa.get(jugada.fecha_sorteo) : null;
+    if (!real) {
+      return {
+        estado: 'pendiente',
+        nivel: 'pendiente',
+        etiqueta: '⏳ Pendiente',
+        badgeClass: 'badge-info',
+        sorteoReal: null,
+        digitosMatch: [false, false, false, false],
+        acierto4C: false,
+        acierto3C: false,
+        acierto2C: false,
+        aciertoSigno: false
+      };
+    }
+
+    const numJ = String(jugada.numero || '').padStart(4, '0');
+    const numR = String(real.n || '').padStart(4, '0');
+    const digitosMatch = [0, 1, 2, 3].map(k => numJ[k] === numR[k]);
+
+    const acierto4C = numJ === numR;
+    const acierto3C = numJ.slice(1, 4) === numR.slice(1, 4);
+    const acierto2C = numJ.slice(2, 4) === numR.slice(2, 4);
+
+    const sigJ = normalizarSignoParaCombo(jugada.signo);
+    const sigR = normalizarSignoParaCombo(real.s);
+    const aciertoSigno = (sigJ === 'TODOS') || (sigJ === sigR);
+
+    if (acierto4C && aciertoSigno) {
+      return { estado: 'acierto', nivel: 'pleno_4c', etiqueta: '🏆 PLENO 4C + Signo', badgeClass: 'badge-success', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (acierto4C) {
+      return { estado: 'acierto', nivel: '4c', etiqueta: '🎯 4 Cifras', badgeClass: 'badge-success', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (acierto3C && aciertoSigno) {
+      return { estado: 'acierto', nivel: '3c_signo', etiqueta: '⭐ 3C Fin + Signo', badgeClass: 'badge-success', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (acierto3C) {
+      return { estado: 'acierto', nivel: '3c', etiqueta: '⭐ 3C Fin', badgeClass: 'badge-warning', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (acierto2C && aciertoSigno) {
+      return { estado: 'acierto', nivel: '2c_signo', etiqueta: '✨ 2C Fin + Signo', badgeClass: 'badge-success', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (acierto2C) {
+      return { estado: 'acierto', nivel: '2c', etiqueta: '✨ 2C Fin', badgeClass: 'badge-warning', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    if (sigJ !== 'TODOS' && aciertoSigno) {
+      return { estado: 'sin_acierto', nivel: 'signo', etiqueta: '♈ Solo Signo', badgeClass: 'badge-primary', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+    }
+    return { estado: 'sin_acierto', nivel: 'ninguno', etiqueta: '— Sin acierto', badgeClass: '', sorteoReal: real, digitosMatch, acierto4C, acierto3C, acierto2C, aciertoSigno };
+  }
+
+  function obtenerJugadasFiltradasConEval() {
+    const cfg = state.jugadas;
+    const mapas = {
+      luna: obtenerMapaSorteosPorFecha('luna'),
+      sol: obtenerMapaSorteosPorFecha('sol')
+    };
+    const q = (cfg.filtroSearch || '').toLowerCase();
+
+    return (cfg.items || []).map(j => ({
+      jugada: j,
+      evalRes: evaluarAciertoJugada(j, mapas)
+    })).filter(({ jugada, evalRes }) => {
+      if (cfg.filtroDesde && jugada.fecha_sorteo < cfg.filtroDesde) return false;
+      if (cfg.filtroHasta && jugada.fecha_sorteo > cfg.filtroHasta) return false;
+      if (cfg.filtroLoteria !== 'todas' && jugada.loteria !== cfg.filtroLoteria) return false;
+      if (cfg.filtroEstado !== 'todos' && evalRes.estado !== cfg.filtroEstado) return false;
+      if (q) {
+        const hay = `${jugada.numero} ${jugada.signo} ${jugada.fecha_sorteo} ${jugada.origen} ${jugada.loteria}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Divide las jugadas seleccionadas en bloques de 4 registros y máximo 5 bloques
+   * (= 20 registros) por archivo TXT. Formato de línea: NUMERO VALOR SIGNO.
+   */
+  function construirArchivosTxtJugadas(jugadasSeleccionadas) {
+    const BLOCK_SIZE = 4;
+    const MAX_BLOCKS_PER_FILE = 5;
+    const MAX_RECORDS_PER_FILE = BLOCK_SIZE * MAX_BLOCKS_PER_FILE; // 20
+
+    if (!jugadasSeleccionadas || !jugadasSeleccionadas.length) return [];
+
+    const lineas = jugadasSeleccionadas.map(j =>
+      `${String(j.numero).padStart(4, '0')} ${parseInt(j.valor || 1000, 10) || 1000} ${signoParaTxt(j.signo)}`
+    );
+
+    const bloques = [];
+    for (let i = 0; i < lineas.length; i += BLOCK_SIZE) {
+      bloques.push(lineas.slice(i, i + BLOCK_SIZE));
+    }
+
+    const totalArchivos = Math.ceil(bloques.length / MAX_BLOCKS_PER_FILE);
+    const fechaTag = fechaHoyLocalISO();
+    const archivos = [];
+
+    for (let fIdx = 0; fIdx < totalArchivos; fIdx++) {
+      const subBloques = bloques.slice(
+        fIdx * MAX_BLOCKS_PER_FILE,
+        (fIdx + 1) * MAX_BLOCKS_PER_FILE
+      );
+      const registrosEnArchivo = subBloques.reduce((acc, b) => acc + b.length, 0);
+      const contenido = subBloques.map(b => b.join('\n')).join('\n\n') + '\n';
+      const nombre = totalArchivos === 1
+        ? `mis_jugadas_${fechaTag}.txt`
+        : `mis_jugadas_${fechaTag}_parte${fIdx + 1}_de_${totalArchivos}.txt`;
+
+      archivos.push({
+        parte: fIdx + 1,
+        totalPartes: totalArchivos,
+        bloques: subBloques.length,
+        registros: registrosEnArchivo,
+        nombre,
+        contenido
+      });
+    }
+
+    return archivos;
+  }
+
+  function renderPanelExportacionJugadas() {
+    const resumenEl = document.getElementById('jugExportResumen');
+    const avisoEl = document.getElementById('jugExportAviso');
+    const actionsEl = document.getElementById('jugExportActions');
+    const prevWrap = document.getElementById('jugExportPreviewWrap');
+    const prevGrid = document.getElementById('jugExportPreviewGrid');
+    if (!resumenEl || !actionsEl) return;
+
+    const seleccionadas = (state.jugadas.items || []).filter(j => state.jugadas.selectedIds.has(j.id));
+    const n = seleccionadas.length;
+
+    if (n === 0) {
+      resumenEl.textContent = 'Selecciona una o más jugadas en la tabla inferior para generar tus archivos TXT (bloques de 4, máx. 5 bloques = 20 jugadas por TXT).';
+      if (avisoEl) avisoEl.style.display = 'none';
+      actionsEl.innerHTML = '<span style="font-size:0.78rem;color:var(--text-muted);">Sin jugadas seleccionadas.</span>';
+      if (prevWrap) prevWrap.style.display = 'none';
+      return;
+    }
+
+    const archivos = construirArchivosTxtJugadas(seleccionadas);
+    const totalBloques = Math.ceil(n / 4);
+    resumenEl.innerHTML = `Seleccionadas: <strong>${n} jugadas</strong> &bull; <strong>${totalBloques} bloque(s)</strong> de 4 registros &bull; <strong>${archivos.length} archivo(s) TXT</strong>.`;
+
+    if (avisoEl) {
+      if (archivos.length > 1) {
+        avisoEl.style.display = 'block';
+        avisoEl.innerHTML = `⚠️ <strong>Superas el límite de 5 bloques (20 jugadas) por archivo TXT.</strong> Con <strong>${n} jugadas</strong> (${totalBloques} bloques) se recomienda descargar <strong>${archivos.length} archivos TXT separados</strong> para respetar el límite de 4 registros por bloque y máximo 5 bloques por archivo.`;
+      } else {
+        avisoEl.style.display = 'none';
+      }
+    }
+
+    let btnsHtml = '';
+    if (archivos.length === 1) {
+      const a = archivos[0];
+      btnsHtml = `
+        <button type="button" class="btn-action primary" data-jug-dl="0">⬇ Descargar TXT (${a.registros} jug. · ${a.bloques} blq.)</button>
+        <button type="button" class="btn-action" data-jug-copy="0">📋 Copiar TXT</button>
+      `;
+    } else {
+      btnsHtml = `
+        <button type="button" class="btn-action primary" data-jug-dl-all="1">⬇ Descargar Todos los TXT (${archivos.length} archivos)</button>
+        ${archivos.map((a, idx) => `
+          <button type="button" class="btn-action" data-jug-dl="${idx}">⬇ Parte ${a.parte} (${a.registros} jug. · ${a.bloques} blq.)</button>
+        `).join('')}
+      `;
+    }
+    btnsHtml += `
+      <button type="button" class="btn-action" id="btnToggleJugPreview">${state.jugadas.showPreview ? '▲ Ocultar Vista Previa' : '👁️ Vista Previa TXT'}</button>
+    `;
+    actionsEl.innerHTML = btnsHtml;
+
+    // Bind botones de descarga / copia / preview
+    actionsEl.querySelectorAll('[data-jug-dl]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-jug-dl'), 10);
+        const a = archivos[idx];
+        if (a) {
+          descargarArchivoTexto(a.nombre, a.contenido);
+          mostrarToast(`Descargado ${a.nombre} (${a.registros} jugadas en ${a.bloques} bloque(s))`, 'success');
+        }
+      });
+    });
+
+    const btnAll = actionsEl.querySelector('[data-jug-dl-all]');
+    if (btnAll) {
+      btnAll.addEventListener('click', () => {
+        archivos.forEach((a, idx) => {
+          setTimeout(() => descargarArchivoTexto(a.nombre, a.contenido), idx * 280);
+        });
+        mostrarToast(`Descargando ${archivos.length} archivos TXT (${n} jugadas en total)...`, 'success');
+      });
+    }
+
+    actionsEl.querySelectorAll('[data-jug-copy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-jug-copy'), 10);
+        const a = archivos[idx];
+        if (a && navigator.clipboard) {
+          navigator.clipboard.writeText(a.contenido).then(() => {
+            mostrarToast(`Contenido de ${a.nombre} copiado al portapapeles`, 'success');
+          }).catch(() => {});
+        }
+      });
+    });
+
+    const btnPrev = document.getElementById('btnToggleJugPreview');
+    if (btnPrev) {
+      btnPrev.addEventListener('click', () => {
+        state.jugadas.showPreview = !state.jugadas.showPreview;
+        renderPanelExportacionJugadas();
+      });
+    }
+
+    if (prevWrap && prevGrid) {
+      if (state.jugadas.showPreview) {
+        prevWrap.style.display = 'block';
+        prevGrid.innerHTML = archivos.map(a => `
+          <div class="jugadas-preview-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;">
+              <strong style="color:var(--accent-cyan);">${a.nombre}</strong>
+              <span class="badge badge-primary" style="font-size:0.68rem;">${a.bloques} blq · ${a.registros} jug</span>
+            </div>
+            <pre>${a.contenido}</pre>
+          </div>
+        `).join('');
+      } else {
+        prevWrap.style.display = 'none';
+      }
+    }
+  }
+
+  function renderMisJugadas() {
+    const filtradas = obtenerJugadasFiltradasConEval();
+    const kpiGrid = document.getElementById('jugKpiGrid');
+    const tbody = document.getElementById('tbodyMisJugadas');
+    const badge = document.getElementById('jugTablaBadge');
+    const chkAll = document.getElementById('chkJugadasAll');
+
+    // KPIs
+    let cnt4C = 0, cnt3C = 0, cnt2C = 0, cntPend = 0, inversion = 0;
+    filtradas.forEach(({ jugada, evalRes }) => {
+      inversion += parseInt(jugada.valor || 0, 10) || 0;
+      if (evalRes.estado === 'pendiente') cntPend++;
+      if (evalRes.acierto4C) cnt4C++;
+      else if (evalRes.acierto3C) cnt3C++;
+      else if (evalRes.acierto2C) cnt2C++;
+    });
+
+    if (kpiGrid) {
+      kpiGrid.innerHTML = `
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Jugadas Filtradas</span>
+          <span class="res-kpi-value">${filtradas.length} <small style="font-size:0.74rem;color:var(--accent-cyan);">(${state.jugadas.selectedIds.size} sel.)</small></span>
+        </div>
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Aciertos 4 Cifras</span>
+          <span class="res-kpi-value" style="color:var(--accent-emerald);">${cnt4C}</span>
+        </div>
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Aciertos 3 Cifras (Fin)</span>
+          <span class="res-kpi-value" style="color:var(--accent-purple);">${cnt3C}</span>
+        </div>
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Aciertos 2 Cifras (Fin)</span>
+          <span class="res-kpi-value" style="color:var(--accent-cyan);">${cnt2C}</span>
+        </div>
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Pendientes por Jugar</span>
+          <span class="res-kpi-value" style="color:var(--accent-amber);">${cntPend}</span>
+        </div>
+        <div class="res-kpi-card">
+          <span class="res-kpi-label">Inversión Filtrada</span>
+          <span class="res-kpi-value">$${inversion.toLocaleString()}</span>
+        </div>
+      `;
+    }
+
+    if (badge) {
+      badge.textContent = `${filtradas.length} jugada(s) visible(s) de ${(state.jugadas.items || []).length}`;
+    }
+
+    if (chkAll) {
+      const allSel = filtradas.length > 0 && filtradas.every(x => state.jugadas.selectedIds.has(x.jugada.id));
+      chkAll.checked = allSel;
+    }
+
+    if (tbody) {
+      if (!filtradas.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="11" style="text-align:center;padding:2rem;color:var(--text-muted);">
+              No hay jugadas guardadas para este filtro. Haz clic en cualquier número predicho de 4 cifras en los predictores (o en "➕ Guardar Número") para registrar tu primera jugada.
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = filtradas.map(({ jugada, evalRes }) => {
+          const checked = state.jugadas.selectedIds.has(jugada.id) ? 'checked' : '';
+          const lotBadge = jugada.loteria === 'luna'
+            ? '<span class="badge badge-info" style="font-size:0.72rem;">🌙 Luna</span>'
+            : '<span class="badge badge-warning" style="font-size:0.72rem;">☀️ Sol</span>';
+
+          const numHtml = evalRes.sorteoReal
+            ? String(jugada.numero).split('').map((ch, p) =>
+                evalRes.digitosMatch[p] ? `<span class="jug-hit-digit">${ch}</span>` : ch
+              ).join('')
+            : jugada.numero;
+
+          const signoHtml = jugada.signo === 'TODOS'
+            ? '<span class="badge badge-primary" style="font-size:0.72rem;">TODOS</span>'
+            : renderSignoWithIcon(jugada.signo, 14);
+
+          const realHtml = evalRes.sorteoReal
+            ? `<span class="col-mono" style="font-weight:800;color:var(--accent-cyan);">${evalRes.sorteoReal.n}</span> <span style="font-size:0.74rem;color:var(--text-muted);">${renderSignoWithIcon(evalRes.sorteoReal.s, 13)}</span>`
+            : '<span style="font-size:0.76rem;color:var(--text-muted);">Sin resultado aún</span>';
+
+          const creadoCorto = jugada.created_at ? jugada.created_at.slice(0, 16).replace('T', ' ') : '—';
+          const rowBg = evalRes.estado === 'acierto' ? 'background:rgba(16,185,129,0.08);' : '';
+
+          return `
+            <tr style="${rowBg}">
+              <td style="text-align:center;">
+                <input type="checkbox" class="chk-jugada-row" data-jug-id="${jugada.id}" ${checked}>
+              </td>
+              <td class="col-mono" style="white-space:nowrap;">${jugada.fecha_sorteo}</td>
+              <td>${lotBadge}</td>
+              <td class="col-mono" style="font-size:1rem;font-weight:800;letter-spacing:0.08em;">${numHtml}</td>
+              <td>${signoHtml}</td>
+              <td class="col-mono">$${(jugada.valor || 1000).toLocaleString()}</td>
+              <td style="font-size:0.74rem;color:var(--text-muted);">${jugada.origen || 'Manual'}</td>
+              <td style="white-space:nowrap;">${realHtml}</td>
+              <td><span class="badge ${evalRes.badgeClass}" style="font-size:0.72rem;">${evalRes.etiqueta}</span></td>
+              <td class="col-mono" style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">${creadoCorto}</td>
+              <td style="text-align:center;">
+                <button type="button" class="btn-action" data-jug-del="${jugada.id}" style="padding:0.2rem 0.45rem;font-size:0.74rem;color:var(--accent-rose);" title="Eliminar esta jugada">🗑️</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    renderPanelExportacionJugadas();
+  }
+
+  function setupJugadasEvents() {
+    // Modal: abrir manual, cerrar, vista previa TXT, submit, chips de valor y Ver Vecinos
+    const btnManual = document.getElementById('btnNuevaJugadaManual');
+    if (btnManual) {
+      btnManual.addEventListener('click', () => abrirModalGuardarJugada({ origen: 'Manual' }));
+    }
+
+    const btnCerrar = document.getElementById('btnCerrarModalJugada');
+    const btnCancelar = document.getElementById('btnCancelarModalJugada');
+    const backdrop = document.getElementById('modalGuardarJugada');
+    if (btnCerrar) btnCerrar.addEventListener('click', cerrarModalGuardarJugada);
+    if (btnCancelar) btnCancelar.addEventListener('click', cerrarModalGuardarJugada);
+    if (backdrop) {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) cerrarModalGuardarJugada();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && backdrop && backdrop.style.display !== 'none') {
+        cerrarModalGuardarJugada();
+      }
+    });
+
+    ['modalJugadaNumero', 'modalJugadaSigno', 'modalJugadaValor'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', actualizarPreviewLineaModal);
+      if (el) el.addEventListener('change', actualizarPreviewLineaModal);
+    });
+
+    document.querySelectorAll('[data-jug-val]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const valEl = document.getElementById('modalJugadaValor');
+        if (valEl) {
+          valEl.value = btn.getAttribute('data-jug-val') || '1000';
+          actualizarPreviewLineaModal();
+        }
+      });
+    });
+
+    const btnVerVec = document.getElementById('btnModalVerVecinos');
+    if (btnVerVec) {
+      btnVerVec.addEventListener('click', () => {
+        const numEl = document.getElementById('modalJugadaNumero');
+        const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
+        if (num.length === 4) {
+          cerrarModalGuardarJugada();
+          state.vecinos.query = num;
+          state.vecinos.subTab = 'num';
+          const inp = document.getElementById('inputVecinos');
+          if (inp) inp.value = num;
+          setTab('vecinos');
+        }
+      });
+    }
+
+    const form = document.getElementById('formGuardarJugada');
+    if (form) form.addEventListener('submit', guardarJugadaDesdeModal);
+
+    // Filtros de Mis Jugadas
+    const btnRef = document.getElementById('btnRefrescarJugadas');
+    if (btnRef) {
+      btnRef.addEventListener('click', async () => {
+        await cargarJugadasUsuario(false);
+        mostrarToast('Lista de jugadas actualizada', 'info');
+      });
+    }
+
+    const fDesde = document.getElementById('jugFiltroDesde');
+    const fHasta = document.getElementById('jugFiltroHasta');
+    const fLot = document.getElementById('jugFiltroLoteria');
+    const fEst = document.getElementById('jugFiltroEstado');
+    const fSearch = document.getElementById('jugFiltroSearch');
+
+    const resetRangoBtns = () => {
+      document.querySelectorAll('[data-jug-rango]').forEach(b => b.classList.remove('active'));
+    };
+
+    if (fDesde) {
+      fDesde.addEventListener('change', (e) => {
+        state.jugadas.filtroDesde = e.target.value || '';
+        resetRangoBtns();
+        renderMisJugadas();
+      });
+    }
+    if (fHasta) {
+      fHasta.addEventListener('change', (e) => {
+        state.jugadas.filtroHasta = e.target.value || '';
+        resetRangoBtns();
+        renderMisJugadas();
+      });
+    }
+    if (fLot) {
+      fLot.addEventListener('change', (e) => {
+        state.jugadas.filtroLoteria = e.target.value || 'todas';
+        renderMisJugadas();
+      });
+    }
+    if (fEst) {
+      fEst.addEventListener('change', (e) => {
+        state.jugadas.filtroEstado = e.target.value || 'todos';
+        renderMisJugadas();
+      });
+    }
+    if (fSearch) {
+      fSearch.addEventListener('input', (e) => {
+        state.jugadas.filtroSearch = e.target.value.trim().toLowerCase();
+        renderMisJugadas();
+      });
+    }
+
+    document.querySelectorAll('[data-jug-rango]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tipo = btn.getAttribute('data-jug-rango');
+        document.querySelectorAll('[data-jug-rango]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const hoy = fechaHoyLocalISO();
+        if (tipo === 'hoy') {
+          state.jugadas.filtroDesde = hoy;
+          state.jugadas.filtroHasta = hoy;
+        } else if (tipo === '7d') {
+          const d = new Date();
+          d.setDate(d.getDate() - 6);
+          state.jugadas.filtroDesde = d.toISOString().slice(0, 10);
+          state.jugadas.filtroHasta = '';
+        } else if (tipo === 'mes') {
+          state.jugadas.filtroDesde = hoy.slice(0, 8) + '01';
+          state.jugadas.filtroHasta = '';
+        } else {
+          state.jugadas.filtroDesde = '';
+          state.jugadas.filtroHasta = '';
+        }
+        if (fDesde) fDesde.value = state.jugadas.filtroDesde;
+        if (fHasta) fHasta.value = state.jugadas.filtroHasta;
+        renderMisJugadas();
+      });
+    });
+
+    // Selección masiva y borrado
+    const chkAll = document.getElementById('chkJugadasAll');
+    if (chkAll) {
+      chkAll.addEventListener('change', () => {
+        const visibles = obtenerJugadasFiltradasConEval();
+        if (chkAll.checked) {
+          visibles.forEach(x => state.jugadas.selectedIds.add(x.jugada.id));
+        } else {
+          visibles.forEach(x => state.jugadas.selectedIds.delete(x.jugada.id));
+        }
+        renderMisJugadas();
+      });
+    }
+
+    const btnSelVis = document.getElementById('btnJugSelVisibles');
+    if (btnSelVis) {
+      btnSelVis.addEventListener('click', () => {
+        obtenerJugadasFiltradasConEval().forEach(x => state.jugadas.selectedIds.add(x.jugada.id));
+        renderMisJugadas();
+      });
+    }
+
+    const btnSelPend = document.getElementById('btnJugSelPendientes');
+    if (btnSelPend) {
+      btnSelPend.addEventListener('click', () => {
+        state.jugadas.selectedIds.clear();
+        obtenerJugadasFiltradasConEval().forEach(x => {
+          if (x.evalRes.estado === 'pendiente') state.jugadas.selectedIds.add(x.jugada.id);
+        });
+        renderMisJugadas();
+      });
+    }
+
+    const btnLimpiar = document.getElementById('btnJugLimpiarSel');
+    if (btnLimpiar) {
+      btnLimpiar.addEventListener('click', () => {
+        state.jugadas.selectedIds.clear();
+        renderMisJugadas();
+      });
+    }
+
+    const btnDelSel = document.getElementById('btnJugEliminarSel');
+    if (btnDelSel) {
+      btnDelSel.addEventListener('click', async () => {
+        const ids = Array.from(state.jugadas.selectedIds);
+        if (!ids.length) {
+          mostrarToast('Selecciona al menos una jugada para eliminar.', 'info');
+          return;
+        }
+        try {
+          const res = await apiFetch('/api/jugadas/eliminar_lote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.detail || 'Error al eliminar');
+          const idSet = new Set(ids);
+          state.jugadas.items = state.jugadas.items.filter(j => !idSet.has(j.id));
+          state.jugadas.selectedIds.clear();
+          actualizarBadgeJugadas();
+          renderMisJugadas();
+          mostrarToast(`Se eliminaron ${data.eliminados || ids.length} jugadas.`, 'success');
+        } catch (err) {
+          mostrarToast(`No se pudieron eliminar: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Delegación en la tabla (checkboxes individuales y botón borrar)
+    const tbody = document.getElementById('tbodyMisJugadas');
+    if (tbody) {
+      tbody.addEventListener('change', (e) => {
+        const chk = e.target.closest('.chk-jugada-row');
+        if (!chk) return;
+        const id = chk.getAttribute('data-jug-id');
+        if (!id) return;
+        if (chk.checked) state.jugadas.selectedIds.add(id);
+        else state.jugadas.selectedIds.delete(id);
+        renderMisJugadas();
+      });
+
+      tbody.addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('[data-jug-del]');
+        if (!delBtn) return;
+        const id = delBtn.getAttribute('data-jug-del');
+        if (!id) return;
+        try {
+          const res = await apiFetch(`/api/jugadas/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.detail || 'Error al eliminar');
+          state.jugadas.items = state.jugadas.items.filter(j => j.id !== id);
+          state.jugadas.selectedIds.delete(id);
+          actualizarBadgeJugadas();
+          renderMisJugadas();
+          mostrarToast('Jugada eliminada.', 'info');
+        } catch (err) {
+          mostrarToast(`Error eliminando jugada: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Inicializar eventos del Generador Personal y del Envío de Bloques Completos
+    setupCustomPredictorAndLoteEvents();
+  }
+
+  // ============================================================================
+  // 11B. GENERADOR PERSONAL (TU NÚMERO + PREDICTOR) & ENVÍO DE BLOQUES COMPLETOS
+  // ============================================================================
+  async function guardarLoteJugadasAPI(jugadasPayload) {
+    const res = await apiFetch('/api/jugadas/lote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jugadas: jugadasPayload })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.detail || data.error || 'No se pudo guardar el bloque');
+    }
+    const nuevas = Array.isArray(data.jugadas) ? data.jugadas : [];
+    if (nuevas.length) {
+      state.jugadas.items = nuevas.concat(state.jugadas.items || []);
+      state.jugadas.items.sort((a, b) =>
+        (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+      );
+      state.jugadas.loaded = true;
+      actualizarBadgeJugadas();
+      if (state.tab === 'jugadas') renderMisJugadas();
+    }
+    return nuevas;
+  }
+
+  function historialRapidoNumero(sorteos, num4) {
+    let freq = 0;
+    let ultimoIdx = -1;
+    let ultimaFecha = '';
+    for (let i = 0; i < sorteos.length; i++) {
+      if (sorteos[i].n === num4) {
+        freq++;
+        if (ultimoIdx === -1) {
+          ultimoIdx = i;
+          ultimaFecha = sorteos[i].f;
+        }
+      }
+    }
+    if (freq === 0) return 'Inédito en histórico (0 salidas)';
+    return `${freq} salida(s) · última hace ${ultimoIdx} sorteos (${ultimaFecha})`;
+  }
+
+  function combinarNumeroConPredictor(numeroBase, predictorId, loteria) {
+    const numU = String(numeroBase || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+    const u = [0, 1, 2, 3].map(k => parseInt(numU[k], 10));
+    const lot = (loteria === 'sol') ? 'sol' : 'luna';
+    const sorteos = (state.data && Array.isArray(state.data[lot]) && state.data[lot].length)
+      ? state.data[lot]
+      : obtenerSorteosActivosBase();
+
+    if (!sorteos || sorteos.length < 10) return null;
+
+    // Signos más maduros (JEV) como respaldo
+    let signosTop = ['Aries', 'Leo', 'Escorpion', 'Libra'];
+    if (typeof AstroEngine.computePronosticosJEVSignos === 'function') {
+      const jevS = AstroEngine.computePronosticosJEVSignos(sorteos);
+      if (jevS && jevS.length >= 4) signosTop = jevS.slice(0, 4).map(x => x.signo);
+    }
+
+    let predNombre = 'Predictor Secuencial';
+    let predNum = '0000';
+    let altNum = '0000';
+    let top2C = '00';
+    let saltos = [1, 2, 3, 4];
+    let topPos = [0, 0, 0, 0];
+    let runnerPos = [1, 1, 1, 1];
+    let detalleMotor = '';
+
+    if (predictorId === 'secuencial') {
+      predNombre = 'Predictor Secuencial';
+      const sec = AstroEngine.computePredictorSecuencial(sorteos, 0, 7);
+      const conv = AstroEngine.computeConvergenciaEntropica(sorteos, 0) || [];
+      predNum = (sec && sec.consolidado) ? sec.consolidado.numeroEstrella : sorteos[0].n;
+      altNum = (conv.length > 0) ? conv[0].numero : ((sec && sec.consolidado.alternativos[0]) || predNum);
+      top2C = (sec && sec.consolidado.top2CFinal) ? sec.consolidado.top2CFinal.par : predNum.slice(2, 4);
+      if (sec && sec.posiciones) {
+        topPos = sec.posiciones.map(p => p.topPick.digit);
+        runnerPos = sec.posiciones.map(p => p.runnerUp.digit);
+      }
+      if (conv.length >= 4) {
+        signosTop = conv.slice(0, 4).map(x => x.signo || signosTop[0]);
+      }
+      const ult = sorteos[0].d || [0, 0, 0, 0];
+      saltos = topPos.map((d, k) => (d - ult[k] + 10) % 10);
+      detalleMotor = `Estrella #${predNum} · Terminal 2C más repetido: *${top2C}`;
+    } else if (predictorId === 'polinomico' && window.AstroPolynomial) {
+      predNombre = 'Predictor Polinómico (5 Fórmulas)';
+      const poly = window.AstroPolynomial.computePredictorPolinomico(sorteos, 0, 5);
+      const f5 = poly.predicciones.find(p => p.id === 'f5') || poly.predicciones[0];
+      const best = poly.predicciones.find(p => p.esMejorBacktest) || poly.predicciones[1] || f5;
+      predNum = f5.numero;
+      altNum = best.numero !== predNum ? best.numero : poly.numeroConsenso;
+      top2C = predNum.slice(2, 4);
+      topPos = f5.digitos.slice();
+      runnerPos = best.digitos.slice();
+      saltos = f5.saltos.slice();
+      detalleMotor = `F5 Híbrida #${f5.numero} · Consenso #${poly.numeroConsenso} · Saltos +${saltos.join(',+')}`;
+    } else if (predictorId === 'adaptativo' && window.AstroAdaptive) {
+      predNombre = 'Adaptativo & Semanal (10 Expertos)';
+      const otra = state.data ? (lot === 'luna' ? state.data.sol : state.data.luna) : null;
+      const adp = window.AstroAdaptive.compute(sorteos, { targetIdx: 0, loteria: lot, otra, horizonte: 7 });
+      predNum = adp.numeroEstrella;
+      altNum = (adp.top4C && adp.top4C[1]) ? adp.top4C[1].numero : predNum;
+      top2C = (adp.top2C && adp.top2C[0]) ? adp.top2C[0].par : predNum.slice(2, 4);
+      topPos = adp.posiciones.map(p => p.ranking[0].digit);
+      runnerPos = adp.posiciones.map(p => p.ranking[1].digit);
+      if (adp.signo && adp.signo.ranking.length >= 4) {
+        signosTop = adp.signo.ranking.slice(0, 4).map(x => x.signo);
+      }
+      const ult = sorteos[0].d || [0, 0, 0, 0];
+      saltos = topPos.map((d, k) => (d - ult[k] + 10) % 10);
+      detalleMotor = `Ensamble #${predNum} · Top 2C: *${top2C} · Contexto diario activo`;
+    } else if (predictorId === 'quant' && window.AstroQuant) {
+      predNombre = 'Lab Cuantitativo (ML)';
+      let q = (state.quant && state.quant.data && state.loteria === lot) ? state.quant.data : null;
+      if (!q) {
+        q = window.AstroQuant.computeFallbackJS(sorteos, lot, 300);
+      }
+      const tickets = (q && q.cartera && q.cartera.diversificada && q.cartera.diversificada.tickets) || [];
+      predNum = tickets[0] ? tickets[0].numero : sorteos[0].n;
+      altNum = tickets[1] ? tickets[1].numero : predNum;
+      top2C = tickets[0] ? tickets[0].t2 : predNum.slice(2, 4);
+      topPos = predNum.split('').map(Number);
+      runnerPos = altNum.split('').map(Number);
+      if (tickets.length >= 4) {
+        signosTop = tickets.slice(0, 4).map(t => t.signo || signosTop[0]);
+      }
+      const ult = sorteos[0].d || [0, 0, 0, 0];
+      saltos = topPos.map((d, k) => (d - ult[k] + 10) % 10);
+      detalleMotor = `Boleto #1 Cartera ML: #${predNum} · Cobertura terminal *${top2C}`;
+    } else {
+      predNombre = 'Pronósticos IA (JEV + Distancias)';
+      const jevIni = AstroEngine.computePronosticosJEVPrimeras(sorteos) || [];
+      const jevFin = AstroEngine.computePronosticosJEV(sorteos) || [];
+      const jevSig = AstroEngine.computePronosticosJEVSignos(sorteos) || [];
+      const combs = AstroEngine.computeCombinacionesTop5(sorteos, jevIni, jevFin, jevSig) || [];
+      const p4 = AstroEngine.computePronosticos(sorteos) || [];
+      predNum = combs[0] ? combs[0].numero : (p4[0] ? p4[0].num : sorteos[0].n);
+      altNum = combs[1] ? combs[1].numero : (p4[1] ? p4[1].num : predNum);
+      top2C = jevFin[0] ? jevFin[0].num : predNum.slice(2, 4);
+      topPos = predNum.split('').map(Number);
+      runnerPos = altNum.split('').map(Number);
+      if (jevSig.length >= 4) signosTop = jevSig.slice(0, 4).map(x => x.signo);
+      const ult = sorteos[0].d || [0, 0, 0, 0];
+      saltos = topPos.map((d, k) => (d - ult[k] + 10) % 10);
+      detalleMotor = `Super Pick IA #${predNum} · Terminal JEV más maduro: *${top2C}`;
+    }
+
+    // Construir 4 posibilidades ÚNICAS combinando tu número U con el predictor
+    const usados = new Set();
+    const asegurarUnico = (cand, fallbackSeed) => {
+      let c = String(cand).padStart(4, '0').slice(0, 4);
+      let step = 0;
+      while (usados.has(c) && step < 20) {
+        const d = c.split('').map(Number);
+        const posMod = (fallbackSeed + step) % 4;
+        d[posMod] = (d[posMod] + 1 + (step % 3)) % 10;
+        c = d.join('');
+        step++;
+      }
+      usados.add(c);
+      return c;
+    };
+
+    // 1. Tu número base intacto
+    const c1 = asegurarUnico(numU, 0);
+
+    // 2. Tus 2 primeras cifras + Terminal 2C más fuerte del predictor
+    const cand2 = `${u[0]}${u[1]}${top2C}`;
+    const c2 = asegurarUnico(cand2, 2);
+
+    // 3. Inicio (2 primeras) del predictor + Tu cierre de 2 cifras
+    const cand3 = `${predNum[0]}${predNum[1]}${u[2]}${u[3]}`;
+    const c3 = asegurarUnico(cand3, 1);
+
+    // 4. Fusión estructural/modular específica según el predictor
+    let cand4 = '';
+    let regla4 = '';
+    if (predictorId === 'polinomico') {
+      cand4 = [0, 1, 2, 3].map(k => (u[k] + saltos[k]) % 10).join('');
+      regla4 = `Aplica los saltos modulares (+${saltos.join(',+')}) de F5 sobre tu base #${numU}`;
+    } else if (predictorId === 'secuencial') {
+      cand4 = `${u[0]}${topPos[1]}${topPos[2]}${u[3]}`;
+      regla4 = `Conserva tus extremos (${u[0]}__${u[3]}) y refuerza el centro con N-gramas (${topPos[1]}${topPos[2]})`;
+    } else if (predictorId === 'adaptativo') {
+      cand4 = `${topPos[0]}${u[1]}${runnerPos[2]}${topPos[3]}`;
+      regla4 = `Cruza tu centena (${u[1]}) con los dígitos de mayor peso del ensamble bayesiano`;
+    } else if (predictorId === 'quant') {
+      cand4 = `${u[0]}${altNum[1]}${altNum[2]}${u[3]}`;
+      regla4 = `Integra tus extremos (${u[0]}__${u[3]}) con cobertura diversificada ML (${altNum.slice(1, 3)})`;
+    } else {
+      cand4 = `${u[0]}${topPos[1]}${topPos[2]}${topPos[3]}`;
+      regla4 = `Conserva tu cifra inicial (${u[0]}) y proyecta 3C terminales del Super Pick IA (${predNum.slice(1)})`;
+    }
+    const c4 = asegurarUnico(cand4, 3);
+
+    const posibilidades = [
+      {
+        rank: 1,
+        numero: c1,
+        titulo: 'Tu Número Base (Ancla)',
+        regla: `Tu número especial tal cual lo ingresaste, evaluado contra el histórico de Astro ${lot === 'luna' ? 'Luna' : 'Sol'}.`,
+        signoSugerido: signosTop[0] || 'Aries',
+        historialTxt: historialRapidoNumero(sorteos, c1),
+        esBase: true,
+        color: '#f59e0b'
+      },
+      {
+        rank: 2,
+        numero: c2,
+        titulo: 'Tu Inicio + Terminal 2C del Predictor',
+        regla: `Mantiene tus 2 primeras cifras (${numU.slice(0, 2)}__) y remata con el terminal *${top2C} de ${predNombre}.`,
+        signoSugerido: signosTop[1] || 'Leo',
+        historialTxt: historialRapidoNumero(sorteos, c2),
+        esBase: false,
+        color: '#38bdf8'
+      },
+      {
+        rank: 3,
+        numero: c3,
+        titulo: 'Arranque del Predictor + Tu Cierre',
+        regla: `Arranca con ${predNum.slice(0, 2)}__ de ${predNombre} y conserva tu terminación especial (__${numU.slice(2, 4)}).`,
+        signoSugerido: signosTop[2] || 'Escorpion',
+        historialTxt: historialRapidoNumero(sorteos, c3),
+        esBase: false,
+        color: '#a855f7'
+      },
+      {
+        rank: 4,
+        numero: c4,
+        titulo: 'Fusión Algorítmica Híbrida',
+        regla: regla4,
+        signoSugerido: signosTop[3] || 'Libra',
+        historialTxt: historialRapidoNumero(sorteos, c4),
+        esBase: false,
+        color: '#10b981'
+      }
+    ];
+
+    return {
+      numeroBase: numU,
+      predictorId,
+      predNombre,
+      loteria: lot,
+      detalleMotor,
+      posibilidades
+    };
+  }
+
+  function renderCustomPredictorResultados() {
+    const res = state.jugadas.customResult;
+    const wrap = document.getElementById('jugCustomResultadosWrap');
+    const infoEl = document.getElementById('jugCustomResumenInfo');
+    const grid = document.getElementById('jugCustomCardsGrid');
+    if (!wrap || !grid) return;
+
+    if (!res) {
+      wrap.style.display = 'none';
+      return;
+    }
+
+    const fecEl = document.getElementById('jugCustomFecha');
+    const sigEl = document.getElementById('jugCustomSigno');
+    const valEl = document.getElementById('jugCustomValor');
+    const fechaSel = (fecEl && fecEl.value) || fechaHoyLocalISO();
+    const signoModo = (sigEl && sigEl.value) || 'TODOS';
+    const valorSel = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+
+    wrap.style.display = 'block';
+    if (infoEl) {
+      infoEl.innerHTML = `Base <strong class="col-mono" style="color:var(--accent-amber);">#${res.numeroBase}</strong> combinada con <strong>${res.predNombre}</strong> (${res.loteria === 'luna' ? 'Astro Luna' : 'Astro Sol'}) &bull; <span>${res.detalleMotor}</span>`;
+    }
+
+    grid.innerHTML = res.posibilidades.map((p, idx) => {
+      const signoFinal = signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo;
+      return `
+        <div class="custom-pred-card ${p.esBase ? 'is-base' : ''}" style="border-top-color:${p.color};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+            <span class="badge ${p.esBase ? 'badge-warning' : 'badge-primary'}" style="font-size:0.68rem;">#${p.rank} ${p.titulo}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <span class="custom-pred-card-num pred-save-trigger" data-save-num="${p.numero}" data-save-signo="${signoFinal}" data-save-fecha="${fechaSel}" data-save-loteria="${res.loteria}" data-save-origen="Tu Número + ${res.predNombre}" title="Clic para ajustar y guardar #${p.numero}" style="color:${p.color};">${p.numero}</span>
+            <span class="badge" style="font-size:0.72rem;">${signoFinal === 'TODOS' ? 'TODOS' : renderSignoWithIcon(signoFinal, 13)}</span>
+          </div>
+          <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.35;">${p.regla}</div>
+          <div style="font-size:0.7rem;color:var(--text-dim);font-family:var(--font-mono);margin-top:auto;">${p.historialTxt}</div>
+          <button type="button" class="btn-action" data-custom-save-one="${idx}" style="font-size:0.75rem;justify-content:center;margin-top:0.25rem;">
+            💾 Guardar #${p.numero} ($${valorSel.toLocaleString()})
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('[data-custom-save-one]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const idx = parseInt(btn.getAttribute('data-custom-save-one'), 10);
+        const p = res.posibilidades[idx];
+        if (!p) return;
+        const signoFinal = signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo;
+        btn.disabled = true;
+        try {
+          await guardarLoteJugadasAPI([{
+            loteria: res.loteria,
+            fecha_sorteo: fechaSel,
+            numero: p.numero,
+            signo: signoFinal,
+            valor: valorSel,
+            origen: `Tu Número + ${res.predNombre}`
+          }]);
+          mostrarToast(`Jugada #${p.numero} (${signoFinal}) guardada en Mis Jugadas`, 'success');
+        } catch (err) {
+          mostrarToast(`Error guardando jugada: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  function obtenerBloquePredictor(tipoBloque) {
+    const lotDef = state.loteria === 'sol' ? 'sol' : 'luna';
+    const hoy = fechaHoyLocalISO();
+
+    if (tipoBloque === 'pronosticos_top5') {
+      const combs = (state.calculos.combinacionesTop5 || []).slice(0, 5);
+      return {
+        titulo: 'Pronósticos IA — Super Picks Top 5',
+        origen: 'Pronósticos IA (Top 5)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'SUGERIDO',
+        items: combs.map(c => ({ numero: c.numero, signo: c.signo || 'TODOS', fecha: hoy }))
+      };
+    }
+    if (tipoBloque === 'pronosticos_4c') {
+      const proms = (state.calculos.pronosticos || []).slice(0, 8);
+      return {
+        titulo: `Pronósticos IA — Proyecciones 4C (${proms.length})`,
+        origen: 'Pronósticos IA (4C)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        items: proms.map(p => ({ numero: p.num, signo: 'TODOS', fecha: hoy }))
+      };
+    }
+    if (tipoBloque === 'secuencial_base') {
+      const sec = state.calculos.secuencial;
+      if (!sec || !sec.consolidado) return null;
+      const nums = [sec.consolidado.numeroEstrella].concat((sec.consolidado.alternativos || []).slice(0, 3));
+      return {
+        titulo: 'Predictor Secuencial — Bloque Base (Estrella + 3 Alt.)',
+        origen: 'Predictor Secuencial (Bloque)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        items: nums.map(n => ({ numero: n, signo: 'TODOS', fecha: hoy }))
+      };
+    }
+    if (tipoBloque === 'secuencial_top8') {
+      const top8 = (state.calculos.top8Convergencia || []).slice(0, 8);
+      return {
+        titulo: 'Predictor Secuencial — Los 8 Números de Oro (2 Bloques)',
+        origen: 'Secuencial (Top 8 Oro)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        items: top8.map(item => ({ numero: item.numero, signo: item.signo || 'TODOS', fecha: hoy }))
+      };
+    }
+    if (tipoBloque === 'polinomico_5') {
+      const poly = state.calculos.polinomico;
+      if (!poly || !poly.predicciones) return null;
+      return {
+        titulo: 'Predictor Polinómico — Las 5 Fórmulas (F1–F5)',
+        origen: 'Predictor Polinómico (F1–F5)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        items: poly.predicciones.map(p => ({ numero: p.numero, signo: 'TODOS', fecha: hoy, tag: p.code }))
+      };
+    }
+    if (tipoBloque === 'adaptativo_top8') {
+      const adp = state.calculos.adaptativo;
+      if (!adp || !adp.top4C) return null;
+      return {
+        titulo: 'Adaptativo — Top 8 Próximo Sorteo (2 Bloques)',
+        origen: 'Adaptativo (Top 8)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        fechaBase: adp.fechaProx || hoy,
+        signoDefecto: 'TODOS',
+        items: adp.top4C.slice(0, 8).map(x => ({ numero: x.numero, signo: x.signoSugerido || 'TODOS', fecha: adp.fechaProx || hoy }))
+      };
+    }
+    if (tipoBloque === 'adaptativo_semanal') {
+      const adp = state.calculos.adaptativo;
+      if (!adp || !adp.horizon || !adp.horizon.dias) return null;
+      return {
+        titulo: `Adaptativo — Cronograma (${adp.horizon.dias.length} días)`,
+        origen: `Adaptativo (Semanal ${adp.horizon.H}d)`,
+        loteria: lotDef,
+        usarFechasPropias: true,
+        fechaBase: adp.horizon.fechaInicio || hoy,
+        signoDefecto: 'SUGERIDO',
+        items: adp.horizon.dias.map(d => ({ numero: d.numero, signo: d.signo || 'TODOS', fecha: d.fecha, tag: d.dia }))
+      };
+    }
+    if (tipoBloque === 'quant_cartera') {
+      const q = state.quant && state.quant.data;
+      const modo = state.quant.portfolioMode || 'diversificada';
+      const port = q && q.cartera && (q.cartera[modo] || q.cartera.diversificada);
+      if (!port || !port.tickets) return null;
+      return {
+        titulo: `Lab Cuantitativo — Cartera Óptima (${port.tickets.length} boletos)`,
+        origen: 'Lab Cuantitativo (Cartera)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        items: port.tickets.map(t => ({ numero: t.numero, signo: t.signo || 'TODOS', fecha: hoy }))
+      };
+    }
+    return null;
+  }
+
+  function renderChipsModalLote() {
+    const lote = state.jugadas.lotePending;
+    const wrap = document.getElementById('modalLoteChips');
+    const badge = document.getElementById('modalLoteCountBadge');
+    const btnOk = document.getElementById('btnConfirmarGuardarLote');
+    if (!lote || !wrap) return;
+
+    const n = lote.items.length;
+    const bloq = Math.ceil(n / 4);
+    if (badge) badge.textContent = `${n} número(s) · ${bloq} bloque(s) de 4`;
+    if (btnOk) {
+      btnOk.disabled = (n === 0);
+      btnOk.textContent = `💾 Guardar Bloque (${n})`;
+    }
+
+    if (!n) {
+      wrap.innerHTML = '<span style="font-size:0.78rem;color:var(--text-muted);">No quedan números en este bloque.</span>';
+      return;
+    }
+
+    wrap.innerHTML = lote.items.map((it, idx) => `
+      <span class="lote-chip">
+        <strong style="color:var(--accent-cyan);">${it.numero}</strong>
+        ${it.tag ? `<span style="font-size:0.68rem;color:var(--text-muted);">${it.tag}</span>` : ''}
+        ${lote.usarFechasPropias && it.fecha ? `<span style="font-size:0.68rem;color:var(--accent-amber);">${it.fecha.slice(5)}</span>` : ''}
+        <button type="button" class="lote-chip-rm" data-lote-rm="${idx}" title="Quitar de este bloque">&times;</button>
+      </span>
+    `).join('');
+
+    wrap.querySelectorAll('[data-lote-rm]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-lote-rm'), 10);
+        if (!isNaN(idx)) {
+          lote.items.splice(idx, 1);
+          renderChipsModalLote();
+        }
+      });
+    });
+  }
+
+  function abrirModalGuardarLote(tipoBloque) {
+    const lote = obtenerBloquePredictor(tipoBloque);
+    if (!lote || !lote.items || !lote.items.length) {
+      mostrarToast('Primero genera las predicciones en esta pestaña para enviar el bloque.', 'info');
+      return;
+    }
+
+    state.jugadas.lotePending = lote;
+    const backdrop = document.getElementById('modalGuardarLote');
+    if (!backdrop) return;
+
+    const tit = document.getElementById('modalLoteTitle');
+    const sub = document.getElementById('modalLoteSub');
+    const lotEl = document.getElementById('modalLoteLoteria');
+    const fecEl = document.getElementById('modalLoteFecha');
+    const sigEl = document.getElementById('modalLoteSigno');
+    const valEl = document.getElementById('modalLoteValor');
+    const notaFec = document.getElementById('modalLoteFechasAutoNota');
+    const chkFec = document.getElementById('chkModalLoteUsarFechasPropias');
+
+    if (tit) tit.textContent = lote.titulo;
+    if (sub) sub.textContent = `Origen: ${lote.origen} · Se guardarán en tu cuenta para comparar aciertos y exportar TXT`;
+    if (lotEl) lotEl.value = lote.loteria || 'luna';
+    if (fecEl) fecEl.value = lote.fechaBase || fechaHoyLocalISO();
+    if (sigEl) sigEl.value = lote.signoDefecto || 'TODOS';
+    if (valEl && (!valEl.value || parseInt(valEl.value, 10) < 100)) valEl.value = '1000';
+    if (notaFec) notaFec.style.display = lote.usarFechasPropias ? 'block' : 'none';
+    if (chkFec) chkFec.checked = !!lote.usarFechasPropias;
+
+    renderChipsModalLote();
+    backdrop.style.display = 'flex';
+  }
+
+  function cerrarModalGuardarLote() {
+    const backdrop = document.getElementById('modalGuardarLote');
+    if (backdrop) backdrop.style.display = 'none';
+    state.jugadas.lotePending = null;
+  }
+
+  function setupCustomPredictorAndLoteEvents() {
+    // 1. Valores por defecto del generador personal
+    const fecCustom = document.getElementById('jugCustomFecha');
+    if (fecCustom && !fecCustom.value) fecCustom.value = fechaHoyLocalISO();
+    const lotCustom = document.getElementById('jugCustomLoteria');
+    if (lotCustom) lotCustom.value = state.loteria === 'sol' ? 'sol' : 'luna';
+
+    const btnAzar = document.getElementById('btnJugCustomAzar');
+    const inpNum = document.getElementById('jugCustomNumero');
+    if (btnAzar && inpNum) {
+      btnAzar.addEventListener('click', () => {
+        const rnd = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+        inpNum.value = rnd;
+      });
+    }
+
+    const btnGen = document.getElementById('btnJugCustomGenerar');
+    if (btnGen) {
+      btnGen.addEventListener('click', () => {
+        const raw = ((inpNum && inpNum.value) || '').replace(/[^0-9]/g, '');
+        if (raw.length !== 4) {
+          mostrarToast('Escribe un número de 4 cifras (ej. 1402) o presiona 🎲 Azar.', 'error');
+          if (inpNum) inpNum.focus();
+          return;
+        }
+        const predSel = document.getElementById('jugCustomPredictor');
+        const lotSel = document.getElementById('jugCustomLoteria');
+        const res = combinarNumeroConPredictor(
+          raw,
+          predSel ? predSel.value : 'secuencial',
+          lotSel ? lotSel.value : 'luna'
+        );
+        if (!res) {
+          mostrarToast('Aún no hay suficientes datos históricos cargados para calcular.', 'error');
+          return;
+        }
+        state.jugadas.customResult = res;
+        renderCustomPredictorResultados();
+        mostrarToast(`4 posibilidades generadas combinando #${raw} con ${res.predNombre}`, 'success');
+      });
+    }
+
+    ['jugCustomFecha', 'jugCustomSigno', 'jugCustomValor'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('change', () => {
+          if (state.jugadas.customResult) renderCustomPredictorResultados();
+        });
+      }
+    });
+
+    const btnGuardarBloqueCustom = document.getElementById('btnJugCustomGuardarBloque');
+    if (btnGuardarBloqueCustom) {
+      btnGuardarBloqueCustom.addEventListener('click', async () => {
+        const res = state.jugadas.customResult;
+        if (!res || !res.posibilidades || !res.posibilidades.length) return;
+        const fecEl = document.getElementById('jugCustomFecha');
+        const sigEl = document.getElementById('jugCustomSigno');
+        const valEl = document.getElementById('jugCustomValor');
+        const fechaSel = (fecEl && fecEl.value) || fechaHoyLocalISO();
+        const signoModo = (sigEl && sigEl.value) || 'TODOS';
+        const valorSel = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+
+        btnGuardarBloqueCustom.disabled = true;
+        btnGuardarBloqueCustom.textContent = 'Guardando bloque...';
+        try {
+          const payload = res.posibilidades.map(p => ({
+            loteria: res.loteria,
+            fecha_sorteo: fechaSel,
+            numero: p.numero,
+            signo: signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo,
+            valor: valorSel,
+            origen: `Tu Número + ${res.predNombre}`
+          }));
+          const creadas = await guardarLoteJugadasAPI(payload);
+          mostrarToast(`¡Bloque de ${creadas.length} jugadas guardado en Mis Jugadas!`, 'success');
+        } catch (err) {
+          mostrarToast(`Error guardando bloque: ${err.message}`, 'error');
+        } finally {
+          btnGuardarBloqueCustom.disabled = false;
+          btnGuardarBloqueCustom.textContent = '💾 Guardar Bloque Completo (4) en Mis Jugadas';
+        }
+      });
+    }
+
+    // 2. Delegación global para botones [data-send-block] en los 5 predictores
+    document.addEventListener('click', (e) => {
+      const btnBlock = e.target.closest('[data-send-block]');
+      if (!btnBlock) return;
+      const tipo = btnBlock.getAttribute('data-send-block');
+      if (tipo) abrirModalGuardarLote(tipo);
+    });
+
+    // 3. Eventos de la Modal de Guardar Lote
+    const backdropLote = document.getElementById('modalGuardarLote');
+    const btnCloseLote = document.getElementById('btnCerrarModalLote');
+    const btnCancelLote = document.getElementById('btnCancelarModalLote');
+    if (btnCloseLote) btnCloseLote.addEventListener('click', cerrarModalGuardarLote);
+    if (btnCancelLote) btnCancelLote.addEventListener('click', cerrarModalGuardarLote);
+    if (backdropLote) {
+      backdropLote.addEventListener('click', (e) => {
+        if (e.target === backdropLote) cerrarModalGuardarLote();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && backdropLote && backdropLote.style.display !== 'none') {
+        cerrarModalGuardarLote();
+      }
+    });
+
+    const formLote = document.getElementById('formGuardarLote');
+    if (formLote) {
+      formLote.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const lote = state.jugadas.lotePending;
+        if (!lote || !lote.items.length) return;
+
+        const lotEl = document.getElementById('modalLoteLoteria');
+        const fecEl = document.getElementById('modalLoteFecha');
+        const sigEl = document.getElementById('modalLoteSigno');
+        const valEl = document.getElementById('modalLoteValor');
+        const chkFec = document.getElementById('chkModalLoteUsarFechasPropias');
+        const btnOk = document.getElementById('btnConfirmarGuardarLote');
+
+        const loteria = (lotEl && lotEl.value === 'sol') ? 'sol' : 'luna';
+        const fechaComun = (fecEl && fecEl.value) || fechaHoyLocalISO();
+        const usarFechasPropias = Boolean(lote.usarFechasPropias && chkFec && chkFec.checked);
+        const signoModo = (sigEl && sigEl.value) || 'TODOS';
+        const valor = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+
+        const payload = lote.items.map(it => ({
+          loteria,
+          fecha_sorteo: (usarFechasPropias && it.fecha) ? it.fecha : fechaComun,
+          numero: String(it.numero).padStart(4, '0').slice(0, 4),
+          signo: signoModo === 'SUGERIDO' ? normalizarSignoParaCombo(it.signo) : normalizarSignoParaCombo(signoModo),
+          valor,
+          origen: lote.origen
+        }));
+
+        if (btnOk) { btnOk.disabled = true; btnOk.textContent = 'Guardando bloque...'; }
+        try {
+          const creadas = await guardarLoteJugadasAPI(payload);
+          cerrarModalGuardarLote();
+          mostrarToast(`¡Bloque de ${creadas.length} jugadas enviado a Mis Jugadas!`, 'success');
+        } catch (err) {
+          mostrarToast(`Error guardando bloque: ${err.message}`, 'error');
+          if (btnOk) { btnOk.disabled = false; btnOk.textContent = `💾 Guardar Bloque (${payload.length})`; }
+        }
+      });
+    }
   }
 
   // ============================================================================
