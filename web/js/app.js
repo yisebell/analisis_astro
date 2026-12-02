@@ -5196,9 +5196,15 @@
     }
   }
 
-  function actualizarBadgeJugadas() {
+  function actualizarBadgeJugadas(cantidadFiltrada) {
     const b = document.getElementById('navBadgeJugadas');
-    if (b) b.textContent = String((state.jugadas.items || []).length);
+    if (!b) return;
+    const total = (state.jugadas.items || []).length;
+    const cant = (typeof cantidadFiltrada === 'number')
+      ? cantidadFiltrada
+      : obtenerJugadasFiltradasConEval().length;
+    b.textContent = String(cant);
+    b.setAttribute('title', `${cant} jugadas en el filtro actual (de ${total} totales)`);
   }
 
   async function cargarJugadasUsuario(silencioso = false) {
@@ -5484,6 +5490,7 @@
 
   function renderMisJugadas() {
     const filtradas = obtenerJugadasFiltradasConEval();
+    actualizarBadgeJugadas(filtradas.length);
     const kpiGrid = document.getElementById('jugKpiGrid');
     const tbody = document.getElementById('tbodyMisJugadas');
     const badge = document.getElementById('jugTablaBadge');
@@ -5668,6 +5675,15 @@
     const fLot = document.getElementById('jugFiltroLoteria');
     const fEst = document.getElementById('jugFiltroEstado');
     const fSearch = document.getElementById('jugFiltroSearch');
+
+    // Filtro inicial por defecto: fecha actual (Hoy)
+    const hoyInit = fechaHoyLocalISO();
+    if (!state.jugadas.filtroDesde && !state.jugadas.filtroHasta) {
+      state.jugadas.filtroDesde = hoyInit;
+      state.jugadas.filtroHasta = hoyInit;
+    }
+    if (fDesde) fDesde.value = state.jugadas.filtroDesde;
+    if (fHasta) fHasta.value = state.jugadas.filtroHasta;
 
     const resetRangoBtns = () => {
       document.querySelectorAll('[data-jug-rango]').forEach(b => b.classList.remove('active'));
@@ -6207,7 +6223,28 @@
         loteria: lotDef,
         usarFechasPropias: false,
         signoDefecto: 'TODOS',
+        valorDefecto: 1000,
         items: top8.map(item => ({ numero: item.numero, signo: item.signo || 'TODOS', fecha: hoy }))
+      };
+    }
+    if (tipoBloque === 'secuencial_comodin') {
+      const gen = generarContenidoFicheroApuestas();
+      if (!gen || !gen.numEspecial) return null;
+      const signoComunNorm = normalizarSignoParaCombo(gen.signoComun);
+      const signosBloque = ['TODOS', 'Leo', 'Escorpion', signoComunNorm];
+      return {
+        titulo: `Comodín C2-C3 #${gen.numEspecial} (Bloque de 4)`,
+        origen: `Secuencial (Comodín #${gen.numEspecial})`,
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'SUGERIDO',
+        valorDefecto: 500,
+        items: signosBloque.map(s => ({
+          numero: gen.numEspecial,
+          signo: s,
+          fecha: hoy,
+          tag: s
+        }))
       };
     }
     if (tipoBloque === 'polinomico_5') {
@@ -6330,7 +6367,7 @@
     if (lotEl) lotEl.value = lote.loteria || 'luna';
     if (fecEl) fecEl.value = lote.fechaBase || fechaHoyLocalISO();
     if (sigEl) sigEl.value = lote.signoDefecto || 'TODOS';
-    if (valEl && (!valEl.value || parseInt(valEl.value, 10) < 100)) valEl.value = '1000';
+    if (valEl) valEl.value = String(lote.valorDefecto || 1000);
     if (notaFec) notaFec.style.display = lote.usarFechasPropias ? 'block' : 'none';
     if (chkFec) chkFec.checked = !!lote.usarFechasPropias;
 

@@ -1704,6 +1704,9 @@
                 <button id="btnGenerarRandomCifras" class="btn-action" title="Generar nuevas cifras aleatorias 2 y 3 para el número comodín">
                   <span>🎲 Re-sortear C2 y C3</span>
                 </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_comodin" title="Enviar las 4 jugadas del comodín (Re-sorteo C2 y C3: TODOS, LEO, ESCORPION y signo común) a Mis Jugadas">
+                  <span>🎫 Enviar Comodín (4)</span>
+                </button>
                 <button id="btnTogglePreviewFichero" class="btn-action" title="Ver formato exacto del fichero antes de descargar">
                   <span id="textTogglePreview">👁️ Vista Previa</span>
                 </button>
@@ -2458,10 +2461,10 @@
                 <label for="jugFiltroHasta" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Hasta:</label>
                 <input type="date" id="jugFiltroHasta" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
                 <div class="segmented-control" id="jugRangoRapido">
-                  <button type="button" class="segmented-btn" data-jug-rango="hoy">Hoy</button>
+                  <button type="button" class="segmented-btn active" data-jug-rango="hoy">Hoy</button>
                   <button type="button" class="segmented-btn" data-jug-rango="7d">7 días</button>
                   <button type="button" class="segmented-btn" data-jug-rango="mes">Mes</button>
-                  <button type="button" class="segmented-btn active" data-jug-rango="todas">Todas</button>
+                  <button type="button" class="segmented-btn" data-jug-rango="todas">Todas</button>
                 </div>
               </div>
 
