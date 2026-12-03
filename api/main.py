@@ -83,6 +83,12 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    elif (
+        request.url.path == "/"
+        or request.url.path.startswith("/js/")
+        or request.url.path.startswith("/css/")
+    ):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
     return response
 
 

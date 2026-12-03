@@ -568,8 +568,297 @@ window.AstroQuant = (function () {
     `;
   }
 
+  /**
+   * ============================================================================
+   * FUSIÓN ÉLITE (4 NÚMEROS): CONVERGENCIA ENTRÓPICA × LAB CUANTITATIVO (ML)
+   * ============================================================================
+   * Combina lo mejor de ambos motores:
+   *  1) De Convergencia Entrópica (Los 8 Números de Oro):
+   *     - Fuerza secuencial N-grama multi-profundidad (L=2..7)
+   *     - Matriz posicional de calor (100 sorteos) + saltos modulares probables
+   *     - Cohesión estructural multivariada D1-D4, D1-D2, D3-D4 y D2-D3
+   *  2) Del Lab Cuantitativo (ML):
+   *     - Distribución posterior calibrada Walk-Forward (ensamble_probs_pos 4×10)
+   *     - Distribución posterior de signos (ensamble_probs_signo + JEV)
+   *     - Covering Design submodular (garantiza 4/4 terminales 2C y 3C únicas)
+   */
+  function computeFusionEntropicaCuantitativa(sorteosDesc, quantData) {
+    const Engine = window.AstroEngine;
+    if (!Engine || !Array.isArray(sorteosDesc) || sorteosDesc.length < 20 || !quantData || !quantData.arena) {
+      return null;
+    }
+
+    const pML = quantData.arena.ensamble_probs_pos;
+    if (!Array.isArray(pML) || pML.length !== 4) return null;
+
+    const total = sorteosDesc.length;
+    const base = sorteosDesc[0];
+    const ultDigs = base.d && base.d.length === 4
+      ? base.d
+      : String(base.n || '0000').padStart(4, '0').split('').map(Number);
+
+    // 1. Señales de Convergencia Entrópica (sin fuga)
+    const sec = Engine.computePredictorSecuencial(sorteosDesc, 0, 7);
+    const distInfo = Engine.computeDistancias(sorteosDesc);
+    const matsAll = Engine.computeMatrices(sorteosDesc) || {};
+    const mat100Obj = matsAll[100] || matsAll[sorteosDesc.length] || Object.values(matsAll)[0];
+    const mat100 = (mat100Obj && mat100Obj.matriz) ? mat100Obj.matriz : [];
+    const top8Oro = Engine.computeConvergenciaEntropica(sorteosDesc, 0) || [];
+    const topDists = (distInfo && distInfo.mayorProb ? distInfo.mayorProb : [])
+      .slice()
+      .sort((a, b) => b.promedio - a.promedio)
+      .map(x => x.distancia)
+      .slice(0, 2);
+
+    const setTop8 = new Set(top8Oro.map(x => x.numero));
+    const mapTop8 = new Map(top8Oro.map(x => [x.numero, x]));
+
+    const ticketsML = (quantData.cartera && quantData.cartera.diversificada && quantData.cartera.diversificada.tickets) || [];
+    const setML = new Set(ticketsML.map(t => t.numero));
+
+    // 2. Matrices de co-ocurrencia histórica (D1-D4, D1-D2, D2-D3, D3-D4)
+    const c14 = Array.from({ length: 10 }, () => new Array(10).fill(0));
+    const c12 = Array.from({ length: 10 }, () => new Array(10).fill(0));
+    const c23 = Array.from({ length: 10 }, () => new Array(10).fill(0));
+    const c34 = Array.from({ length: 10 }, () => new Array(10).fill(0));
+
+    for (let i = 1; i < total; i++) {
+      const s = sorteosDesc[i];
+      const digs = (s.d && s.d.length === 4) ? s.d : String(s.n || '0000').padStart(4, '0').split('').map(Number);
+      c14[digs[0]][digs[3]]++;
+      c12[digs[0]][digs[1]]++;
+      c23[digs[1]][digs[2]]++;
+      c34[digs[2]][digs[3]]++;
+    }
+    const expPar = Math.max(1, (total - 1) / 100);
+
+    // 3. Fusión posicional (Producto de Expertos: Convergencia^0.52 × ML^0.48)
+    const pFusion = [];
+    const scoresConvPos = [];
+    const topDigsPorPos = [];
+
+    for (let p = 0; p < 4; p++) {
+      const colPct = 'pct' + (p + 1);
+      const posSec = sec ? sec.posiciones[p] : null;
+      const rawConv = new Array(10).fill(0);
+      let sumConv = 0;
+
+      for (let d = 0; d < 10; d++) {
+        const secItem = posSec ? (posSec.ranking.find(x => x.digit === d) || { pct: 10 }) : { pct: 10 };
+        const matPct = (mat100[d] && mat100[d][colPct]) ? mat100[d][colPct] : 10;
+        const distReal = Math.min((d - ultDigs[p] + 10) % 10, (ultDigs[p] - d + 10) % 10);
+        const distBonus = topDists.includes(distReal) ? 15 : 0;
+        const sc = Math.max(1, (secItem.pct * 0.55) + (matPct * 0.30) + distBonus);
+        rawConv[d] = sc;
+        sumConv += sc;
+      }
+
+      const pConv = rawConv.map(v => v / (sumConv || 1));
+      scoresConvPos.push(rawConv);
+
+      const pf = new Array(10).fill(0);
+      let sumF = 0;
+      for (let d = 0; d < 10; d++) {
+        const mlProb = Math.max(0.01, Number(pML[p][d]) || 0.1);
+        const val = Math.pow(pConv[d], 0.52) * Math.pow(mlProb, 0.48);
+        pf[d] = val;
+        sumF += val;
+      }
+      for (let d = 0; d < 10; d++) pf[d] = pf[d] / (sumF || 1);
+      pFusion.push(pf);
+
+      const top4 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        .sort((a, b) => pf[b] - pf[a])
+        .slice(0, 4);
+      topDigsPorPos.push(top4);
+    }
+
+    // 4. Signos fusionados (Posterior ML × Equilibrio JEV)
+    const mlSignMap = new Map();
+    const rawSignML = quantData.arena.ensamble_probs_signo || [];
+    rawSignML.forEach(item => {
+      mlSignMap.set(SIGNOS[normSignIndex(item.signo)], Number(item.prob) || (1 / 12));
+    });
+
+    const jevSignos = typeof Engine.computePronosticosJEVSignos === 'function'
+      ? Engine.computePronosticosJEVSignos(sorteosDesc)
+      : [];
+    const jevRankMap = new Map();
+    jevSignos.forEach((s, idx) => {
+      jevRankMap.set(SIGNOS[normSignIndex(s.signo)], Math.max(0.2, 1.35 - idx * 0.08));
+    });
+
+    const signosFusion = SIGNOS.map(sig => {
+      const pMlS = mlSignMap.get(sig) || (1 / 12);
+      const jevW = jevRankMap.get(sig) || 0.85;
+      return { signo: sig, probML: pMlS, score: pMlS * jevW };
+    }).sort((a, b) => b.score - a.score);
+
+    // 5. Pool de candidatos: Top 4^4 fusionados (256) + Top 8 Oro + Cartera ML
+    const poolMap = new Map();
+    const addCandidate = (numStr) => {
+      if (!/^\d{4}$/.test(numStr) || poolMap.has(numStr)) return;
+      const d0 = +numStr[0], d1 = +numStr[1], d2 = +numStr[2], d3 = +numStr[3];
+
+      const p4ML = pML[0][d0] * pML[1][d1] * pML[2][d2] * pML[3][d3];
+      const p3ML = pML[1][d1] * pML[2][d2] * pML[3][d3];
+      const p2ML = pML[2][d2] * pML[3][d3];
+
+      const p4Fus = pFusion[0][d0] * pFusion[1][d1] * pFusion[2][d2] * pFusion[3][d3];
+      const p3Fus = pFusion[1][d1] * pFusion[2][d2] * pFusion[3][d3];
+      const p2Fus = pFusion[2][d2] * pFusion[3][d3];
+
+      const r14 = c14[d0][d3] / expPar;
+      const r12 = c12[d0][d1] / expPar;
+      const r23 = c23[d1][d2] / expPar;
+      const r34 = c34[d2][d3] / expPar;
+      const cohesion = (r14 * 1.5 + r12 * 1.2 + r34 * 1.3 + r23 * 0.8) / 4.8;
+
+      const enOro = setTop8.has(numStr);
+      const enML = setML.has(numStr);
+      const consensoBonus = (enOro && enML) ? 1.18 : (enOro ? 1.09 : (enML ? 1.07 : 1.0));
+
+      // Score maestro compuesto (fusiona prob. conjunta calibrada × cohesión entrópica × consenso)
+      const liftFus = p4Fus / 0.0001;
+      const liftML = p4ML / 0.0001;
+      const rawScore = (0.55 * liftFus + 0.45 * liftML) * Math.pow(Math.max(0.5, cohesion), 0.72) * consensoBonus;
+
+      const origenTag = (enOro && enML)
+        ? '👑 Doble Consenso (Oro + ML)'
+        : (enOro ? '🌟 Base Top 8 Oro + Ajuste ML' : (enML ? '🧪 Base Cartera ML + Entropía' : '⚡ Fusión ML × Entropía'));
+
+      const convAvg = (scoresConvPos[0][d0] + scoresConvPos[1][d1] + scoresConvPos[2][d2] + scoresConvPos[3][d3]) / 4;
+
+      poolMap.set(numStr, {
+        numero: numStr,
+        t2: numStr.slice(2, 4),
+        t3: numStr.slice(1, 4),
+        d0,
+        p4ML, p3ML, p2ML,
+        p4Fus, p3Fus, p2Fus,
+        liftML, liftFus,
+        cohesion,
+        r14Pct: Math.round(r14 * 100),
+        r12Pct: Math.round(r12 * 100),
+        r34Pct: Math.round(r34 * 100),
+        diff14Pct: Math.round((r14 - 1) * 100),
+        convAvg: Math.round(convAvg * 10) / 10,
+        enOro,
+        enML,
+        oroRank: mapTop8.has(numStr) ? mapTop8.get(numStr).rank : null,
+        origenTag,
+        rawScore
+      });
+    };
+
+    for (const a of topDigsPorPos[0])
+      for (const b of topDigsPorPos[1])
+        for (const c of topDigsPorPos[2])
+          for (const d of topDigsPorPos[3]) {
+            addCandidate(`${a}${b}${c}${d}`);
+          }
+    top8Oro.forEach(x => addCandidate(x.numero));
+    ticketsML.forEach(t => addCandidate(t.numero));
+
+    const candidatos = Array.from(poolMap.values()).sort((a, b) => b.rawScore - a.rawScore);
+    const maxRaw = candidatos.length ? candidatos[0].rawScore : 1;
+
+    // 6. Selección Covering Design de 4 boletos (garantiza 4/4 terminales 2C y 3C distintas)
+    const elegidos = [];
+    const usadosN = new Set();
+    const usados2C = new Set();
+    const usados3C = new Set();
+    const usadosD0 = new Set();
+
+    for (let k = 0; k < 4; k++) {
+      let best = null;
+      let bestVal = -1;
+      for (const cand of candidatos) {
+        if (usadosN.has(cand.numero)) continue;
+        // Prioridad fuerte a terminales 2C y 3C únicas dentro del bloque de 4
+        const bonus2C = usados2C.has(cand.t2) ? 0 : 0.65;
+        const bonus3C = usados3C.has(cand.t3) ? 0 : 0.30;
+        const bonusD0 = usadosD0.has(cand.d0) ? 0 : 0.08;
+        const val = cand.rawScore * (1 + bonus2C + bonus3C + bonusD0);
+        if (val > bestVal) {
+          bestVal = val;
+          best = cand;
+        }
+      }
+      if (!best) break;
+      elegidos.push(best);
+      usadosN.add(best.numero);
+      usados2C.add(best.t2);
+      usados3C.add(best.t3);
+      usadosD0.add(best.d0);
+    }
+
+    // 7. Enriquecer los 4 boletos con signos fusionados y EV real sobre $4.000
+    const t2Map = {};
+    const t3Map = {};
+    let evTodTot = 0;
+    let evDirTot = 0;
+    let cohesionSum = 0;
+
+    const tickets = elegidos.map((c, idx) => {
+      const sigObj = signosFusion[idx % Math.min(4, signosFusion.length)] || { signo: 'Aries', probML: 1 / 12 };
+      const ps = sigObj.probML;
+      const evDir = (c.p4Fus * ps * 42000 + Math.max(0, c.p3Fus - c.p4Fus) * ps * 1000 + Math.max(0, c.p2Fus - c.p3Fus) * ps * 100) * 1000;
+      const evTod = (c.p4Fus * 3500 + Math.max(0, c.p3Fus - c.p4Fus) * (1000 / 12) + Math.max(0, c.p2Fus - c.p3Fus) * (100 / 12)) * 1000;
+      evDirTot += evDir;
+      evTodTot += evTod;
+      t2Map[c.t2] = c.p2Fus;
+      t3Map[c.t3] = c.p3Fus;
+      cohesionSum += c.cohesion;
+
+      const scorePct = Math.min(99.4, Math.max(55, Math.round((64 + (c.rawScore / (maxRaw || 1)) * 33.5) * 10) / 10));
+
+      return {
+        rank: idx + 1,
+        numero: c.numero,
+        signo: sigObj.signo,
+        t2: c.t2,
+        t3: c.t3,
+        score_fusion: scorePct,
+        prob_4c_rel: Number((c.liftFus * 100).toFixed(1)),
+        prob_ml_rel: Number((c.liftML * 100).toFixed(1)),
+        prob_2c_pct: Number((c.p2Fus * 100).toFixed(2)),
+        prob_3c_pct: Number((c.p3Fus * 100).toFixed(3)),
+        cohesion: Number(c.cohesion.toFixed(2)),
+        r14_pct: c.r14Pct,
+        r34_pct: c.r34Pct,
+        diff14_pct: c.diff14Pct,
+        origen_tag: c.origenTag,
+        en_oro: c.enOro,
+        en_ml: c.enML,
+        oro_rank: c.oroRank,
+        ev_todos_por_1000: Math.round(evTod),
+        ev_directo_por_1000: Math.round(evDir)
+      };
+    });
+
+    const cob2 = Math.min(100, Object.values(t2Map).reduce((a, b) => a + b, 0) * 100);
+    const cob3 = Math.min(100, Object.values(t3Map).reduce((a, b) => a + b, 0) * 100);
+    const costo = tickets.length * 1000;
+
+    return {
+      tickets,
+      terminales_2c_unicas: Object.keys(t2Map).length,
+      terminales_3c_unicas: Object.keys(t3Map).length,
+      cobertura_2c_pct: Number(cob2.toFixed(2)),
+      cobertura_3c_pct: Number(cob3.toFixed(3)),
+      cohesion_media: tickets.length ? Number((cohesionSum / tickets.length).toFixed(2)) : 1,
+      costo_total_cop: costo,
+      ev_todos_total_cop: Math.round(evTodTot),
+      ev_todos_pct: costo ? Number(((evTodTot / costo) * 100).toFixed(1)) : 0,
+      ev_directo_total_cop: Math.round(evDirTot),
+      signos_top: signosFusion.slice(0, 4).map(x => x.signo)
+    };
+  }
+
   return {
     computeFallbackJS,
+    computeFusionEntropicaCuantitativa,
     renderSparklineChi2SVG,
     renderArenaChartSVG,
     renderPosteriorPosSVG

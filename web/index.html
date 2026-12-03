@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261203b">
   <script>
     (function() {
       try {
@@ -74,11 +74,16 @@
     <!-- SIDEBAR DE NAVEGACIÓN -->
     <aside id="appSidebar" class="sidebar">
       <div class="brand-section">
-        <div class="brand-badge-icon">✦</div>
+        <div class="brand-badge-icon" title="Astro Analytics Pro">✦</div>
         <div class="brand-text">
           <h1>ASTRO PRO</h1>
           <span>Analytics Suite</span>
         </div>
+        <button type="button" id="btnToggleSidebar" class="sidebar-collapse-btn" title="Contraer menú lateral (Ctrl+B)" aria-label="Contraer o expandir menú lateral" aria-expanded="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
       </div>
 
       <nav class="sidebar-nav">
@@ -177,15 +182,15 @@
             <span id="authUserRole" class="auth-role-badge">LECTOR</span>
           </div>
           <button id="btnLogout" class="btn-action auth-logout-btn" title="Cerrar sesión de forma segura">
-            🚪 Salir
+            <span class="logout-icon">🚪</span><span class="logout-text"> Salir</span>
           </button>
         </div>
-        <div class="status-indicator">
+        <div class="status-indicator" title="Estado de conexión">
           <div id="statusDot" class="status-dot"></div>
           <span id="statusText">Conectando...</span>
         </div>
-        <div>Registros: <strong id="totalDrawsText">0</strong></div>
-        <div>Actualizado: <span id="lastUpdateText">-</span></div>
+        <div class="sidebar-footer-meta">Registros: <strong id="totalDrawsText">0</strong></div>
+        <div class="sidebar-footer-meta">Actualizado: <span id="lastUpdateText">-</span></div>
       </div>
     </aside>
 
@@ -196,6 +201,9 @@
       <header class="top-header">
         <div class="header-left">
           <button id="btnMobileMenu" class="btn-action btn-mobile-menu" title="Abrir menú de navegación" aria-label="Menú">
+            ☰
+          </button>
+          <button type="button" id="btnDesktopSidebarToggle" class="btn-action btn-desktop-sidebar" title="Contraer o expandir menú lateral (Ctrl+B)" aria-label="Alternar menú lateral">
             ☰
           </button>
           <div class="page-title">
@@ -1240,6 +1248,9 @@
                 </div>
               </div>
               <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="pronosticos_top5" title="Descargar foto PNG HD del Top 5">
+                  📸 Foto
+                </button>
                 <button type="button" class="btn-action primary" data-send-block="pronosticos_top5" title="Enviar las 5 Super Combinaciones a Mis Jugadas">
                   🎫 Enviar Top 5 a Mis Jugadas
                 </button>
@@ -1529,9 +1540,14 @@
                   las distancias modulares con mayor probabilidad proyectada y los ciclos de reaparición.
                 </p>
               </div>
-              <button type="button" class="btn-action primary" data-send-block="pronosticos_4c" title="Enviar este bloque de proyecciones 4C a Mis Jugadas">
-                🎫 Enviar Bloque 4C a Mis Jugadas
-              </button>
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="pronosticos_4c" title="Descargar foto PNG HD de Proyecciones 4C">
+                  📸 Foto
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="pronosticos_4c" title="Enviar este bloque de proyecciones 4C a Mis Jugadas">
+                  🎫 Enviar Bloque 4C a Mis Jugadas
+                </button>
+              </div>
             </div>
 
             <div id="pronosticosList" class="prediction-list">
@@ -1656,9 +1672,14 @@
               <div id="secuencialAlternativos" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <!-- Inyectado por JS -->
               </div>
-              <button type="button" class="btn-action primary" data-send-block="secuencial_base" style="margin-left:auto;font-size:0.78rem;" title="Enviar Estrella + 3 Alternativos (bloque de 4) a Mis Jugadas">
-                🎫 Enviar Bloque (4) a Mis Jugadas
-              </button>
+              <div style="margin-left:auto;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="secuencial_base" style="font-size:0.78rem;" title="Descargar foto PNG HD del Pronóstico Consolidado + Alternativos">
+                  📸 Descargar Foto
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_base" style="font-size:0.78rem;" title="Enviar Estrella + 3 Alternativos (bloque de 4) a Mis Jugadas">
+                  🎫 Enviar Bloque (4) a Mis Jugadas
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1679,6 +1700,9 @@
                 </div>
               </div>
               <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="secuencial_top8" title="Descargar foto PNG HD de Los 8 Números de Oro + Comodín">
+                  📸 Foto Top 8 + Comodín
+                </button>
                 <button type="button" class="btn-action primary" data-send-block="secuencial_top8" title="Enviar los 8 Números de Oro (2 bloques de 4) a Mis Jugadas">
                   🎫 Enviar Top 8 a Mis Jugadas
                 </button>
@@ -1706,6 +1730,9 @@
                 </button>
                 <button type="button" class="btn-action primary" data-send-block="secuencial_comodin" title="Enviar las 4 jugadas del comodín (Re-sorteo C2 y C3: TODOS, LEO, ESCORPION y signo común) a Mis Jugadas">
                   <span>🎫 Enviar Comodín (4)</span>
+                </button>
+                <button type="button" class="btn-action" data-photo-block="secuencial_comodin" title="Descargar foto PNG HD del bloque Comodín C2-C3">
+                  <span>📸 Foto Comodín</span>
                 </button>
                 <button id="btnTogglePreviewFichero" class="btn-action" title="Ver formato exacto del fichero antes de descargar">
                   <span id="textTogglePreview">👁️ Vista Previa</span>
@@ -1918,9 +1945,14 @@
                   </p>
                 </div>
               </div>
-              <button type="button" class="btn-action primary" data-send-block="polinomico_5" title="Enviar las 5 predicciones F1–F5 a Mis Jugadas">
-                🎫 Enviar 5 Fórmulas a Mis Jugadas
-              </button>
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="polinomico_5" title="Descargar foto PNG HD de las 5 Fórmulas Polinómicas">
+                  📸 Foto 5 Fórmulas
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="polinomico_5" title="Enviar las 5 predicciones F1–F5 a Mis Jugadas">
+                  🎫 Enviar 5 Fórmulas a Mis Jugadas
+                </button>
+              </div>
             </div>
             <div id="polyPrediccionesGrid" class="poly-predictions-grid">
               <!-- Inyectado por JS -->
@@ -2069,6 +2101,12 @@
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action" data-photo-block="adaptativo_top8" style="font-size:0.78rem;" title="Descargar foto PNG HD del Top 8 Próximo Sorteo">
+                  📸 Foto Top 8
+                </button>
+                <button type="button" class="btn-action" data-photo-block="adaptativo_semanal" style="font-size:0.78rem;" title="Descargar foto PNG HD del Cronograma Semanal">
+                  📸 Foto Semanal
+                </button>
                 <button type="button" class="btn-action primary" data-send-block="adaptativo_top8" style="font-size:0.78rem;" title="Enviar los Top 8 4C del próximo sorteo a Mis Jugadas">
                   🎫 Enviar Top 8 Próximo
                 </button>
@@ -2236,6 +2274,35 @@
             </div>
           </div>
 
+          <!-- SECCIÓN 1A: BLOQUE ÉLITE DE 4 NÚMEROS (FUSIÓN CONVERGENCIA ENTRÓPICA × LAB CUANTITATIVO) -->
+          <div class="card-panel" style="margin-bottom:1.5rem;border-color:rgba(245, 158, 11, 0.5);background:radial-gradient(circle at top left, rgba(245, 158, 11, 0.11) 0%, rgba(56, 189, 248, 0.05) 45%, var(--bg-card) 80%);">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div class="panel-title">
+                <span style="font-size:1.4rem;">👑</span>
+                <div>
+                  <h3 style="font-size:1.15rem;font-weight:800;">Bloque Élite (4 Números) — Convergencia Entrópica × Lab Cuantitativo (ML)</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Combina lo mejor de ambos motores: patrones N-grama + cohesión D1-D4 de <strong>Los 8 Números de Oro</strong> calibrados con el <strong>Meta-Ensamble Walk-Forward (ML)</strong> y cobertura 4/4 sin repetir terminales 2C/3C.
+                  </p>
+                </div>
+              </div>
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" id="btnExportQuantFusion4Txt" class="btn-action" title="Descargar este bloque de 4 números en formato .txt y copiar al portapapeles">
+                  ⬇️ .TXT (4)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="quant_fusion4" title="Descargar foto PNG HD del Bloque Élite (4)">
+                  📸 Foto Bloque (4)
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="quant_fusion4" title="Enviar este bloque de 4 números a Mis Jugadas">
+                  🎫 Enviar Bloque (4) a Mis Jugadas
+                </button>
+              </div>
+            </div>
+
+            <div id="quantFusion4Kpis" class="kpi-grid" style="margin-top:0.85rem;"></div>
+            <div id="quantFusion4Grid" class="portfolio-grid" style="margin-top:0.9rem;"></div>
+          </div>
+
           <!-- SECCIÓN 1: CARTERA ÓPTIMA DE 8 TICKETS (COVERING DESIGN + EV) -->
           <div class="card-panel" style="border-color:rgba(16, 185, 129, 0.4);">
             <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;">
@@ -2255,6 +2322,9 @@
                 </div>
                 <button id="btnExportQuantPlaywright" class="btn-action btn-sync" title="Descargar estos 8 boletos optimizados como archivo .txt y copiar al portapapeles">
                   ⬇️ Descargar Cartera .TXT
+                </button>
+                <button type="button" class="btn-action" data-photo-block="quant_cartera" title="Descargar foto PNG HD de la Cartera Óptima de 8 Boletos">
+                  📸 Foto Cartera
                 </button>
                 <button type="button" class="btn-action primary" data-send-block="quant_cartera" title="Enviar los 8 boletos óptimos (2 bloques de 4) a Mis Jugadas">
                   🎫 Enviar Cartera (8) a Mis Jugadas
@@ -2422,9 +2492,14 @@
             <div id="jugCustomResultadosWrap" style="display:none;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border-subtle);">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">
                 <div id="jugCustomResumenInfo" style="font-size:0.82rem;color:var(--text-muted);"></div>
-                <button type="button" id="btnJugCustomGuardarBloque" class="btn-action primary" style="font-size:0.8rem;">
-                  💾 Guardar Bloque Completo (4) en Mis Jugadas
-                </button>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <button type="button" class="btn-action" data-photo-block="custom_bloque4" style="font-size:0.8rem;" title="Descargar foto PNG HD de tus 4 posibilidades">
+                    📸 Descargar Foto (4)
+                  </button>
+                  <button type="button" id="btnJugCustomGuardarBloque" class="btn-action primary" style="font-size:0.8rem;">
+                    💾 Guardar Bloque Completo (4) en Mis Jugadas
+                  </button>
+                </div>
               </div>
               <div id="jugCustomCardsGrid" class="custom-pred-grid"></div>
             </div>
@@ -2729,12 +2804,13 @@
 
   <!-- Cliente oficial Supabase Auth (versión fijada) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/engine.js"></script>
-  <script src="js/polynomial.js"></script>
-  <script src="js/adaptive.js"></script>
-  <script src="js/quant.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/auth.js?v=20261203"></script>
+  <script src="js/engine.js?v=20261203"></script>
+  <script src="js/polynomial.js?v=20261203"></script>
+  <script src="js/adaptive.js?v=20261203"></script>
+  <script src="js/quant.js?v=20261203"></script>
+  <script src="js/share_card.js?v=20261203"></script>
+  <script src="js/app.js?v=20261203b"></script>
 </body>
 </html>
 

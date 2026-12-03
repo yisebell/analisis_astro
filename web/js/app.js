@@ -199,6 +199,7 @@
   async function init() {
     cacheDom();
     initTheme();
+    initSidebarCollapse();
     bindEvents();
     if (window.AstroAuth && typeof window.AstroAuth.ensureAuthenticated === 'function') {
       await window.AstroAuth.ensureAuthenticated();
@@ -253,11 +254,25 @@
       });
     });
 
-    // Menú móvil responsivo (drawer)
+    // Menú móvil responsivo (drawer) y menú lateral contraíble en escritorio
     const btnMobileMenu = document.getElementById('btnMobileMenu');
+    const btnToggleSidebar = document.getElementById('btnToggleSidebar');
+    const btnDesktopSidebarToggle = document.getElementById('btnDesktopSidebarToggle');
     const sidebarBackdrop = document.getElementById('sidebarBackdrop');
     if (btnMobileMenu) btnMobileMenu.addEventListener('click', toggleMobileSidebar);
+    if (btnToggleSidebar) btnToggleSidebar.addEventListener('click', toggleDesktopSidebar);
+    if (btnDesktopSidebarToggle) btnDesktopSidebarToggle.addEventListener('click', toggleDesktopSidebar);
     if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+    // Atajo de teclado Ctrl+B para contraer/expandir menú lateral
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        e.preventDefault();
+        toggleDesktopSidebar();
+      }
+    });
 
     // Click-to-drilldown en cualquier número (.number-pill)
     setupNumberPillDrilldown();
@@ -328,6 +343,56 @@
     const nextTheme = currentTheme === 'light' ? 'dark' : 'light';
     applyTheme(nextTheme, true);
     mostrarToast(`Modo ${nextTheme === 'light' ? 'Claro' : 'Oscuro'} activado`, 'info');
+  }
+
+  function initSidebarCollapse() {
+    const sb = document.getElementById('appSidebar');
+    if (!sb) return;
+    // Asignar tooltips automáticos a cada botón del menú para cuando esté contraído
+    sb.querySelectorAll('.nav-item[data-tab]').forEach(btn => {
+      if (!btn.getAttribute('title')) {
+        const spans = Array.from(btn.querySelectorAll('span')).filter(
+          s => !s.classList.contains('icon') && !s.classList.contains('badge')
+        );
+        const label = spans.map(s => s.textContent.trim()).filter(Boolean).join(' ');
+        if (label) btn.setAttribute('title', label);
+      }
+    });
+
+    let collapsed = false;
+    try {
+      collapsed = localStorage.getItem('astro_sidebar_collapsed') === '1';
+    } catch (e) {}
+    applySidebarCollapsed(collapsed, false);
+  }
+
+  function applySidebarCollapsed(collapsed, save = true) {
+    const sb = document.getElementById('appSidebar');
+    const btnToggle = document.getElementById('btnToggleSidebar');
+    const btnHeader = document.getElementById('btnDesktopSidebarToggle');
+    if (!sb) return;
+
+    sb.classList.toggle('collapsed', !!collapsed);
+    if (btnToggle) {
+      btnToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btnToggle.setAttribute('title', collapsed ? 'Expandir menú lateral (Ctrl+B)' : 'Contraer menú lateral (Ctrl+B)');
+    }
+    if (btnHeader) {
+      btnHeader.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btnHeader.setAttribute('title', collapsed ? 'Expandir menú lateral (Ctrl+B)' : 'Contraer menú lateral (Ctrl+B)');
+    }
+    if (save) {
+      try {
+        localStorage.setItem('astro_sidebar_collapsed', collapsed ? '1' : '0');
+      } catch (e) {}
+    }
+  }
+
+  function toggleDesktopSidebar() {
+    const sb = document.getElementById('appSidebar');
+    if (!sb) return;
+    const next = !sb.classList.contains('collapsed');
+    applySidebarCollapsed(next, true);
   }
 
   function toggleMobileSidebar() {
@@ -843,6 +908,11 @@
     const btnExportQuantPw = document.getElementById('btnExportQuantPlaywright');
     if (btnExportQuantPw) {
       btnExportQuantPw.addEventListener('click', ejecutarExportacionQuantPlaywright);
+    }
+
+    const btnExportQuantF4 = document.getElementById('btnExportQuantFusion4Txt');
+    if (btnExportQuantF4) {
+      btnExportQuantF4.addEventListener('click', exportarFusion4QuantTxt);
     }
 
     // Predictor Secuencial (Punto de análisis / Simulación)
@@ -4772,6 +4842,10 @@
         </div>
       `;
     }
+    const fusionGridLoading = document.getElementById('quantFusion4Grid');
+    if (fusionGridLoading) {
+      fusionGridLoading.innerHTML = '<div style="grid-column:1/-1;padding:1rem;text-align:center;color:var(--text-muted);font-size:0.84rem;">⏳ Calculando Bloque Élite (4) — Convergencia Entrópica × Lab Cuantitativo (ML)...</div>';
+    }
 
     let payload = null;
     try {
@@ -4830,6 +4904,83 @@
           <span class="convergencia-pill">p-valor: <strong>${q.edge.pvalue_ensamble}</strong></span>
         </div>
       `;
+    }
+
+    // 1.5 Bloque Élite de 4 Números (Fusión Convergencia Entrópica × Lab Cuantitativo)
+    const fusionKpisEl = document.getElementById('quantFusion4Kpis');
+    const fusionGridEl = document.getElementById('quantFusion4Grid');
+    const sorteosBaseQuant = obtenerSorteosActivosBase();
+    let fusion4 = null;
+    let fusionErr = null;
+    try {
+      if (typeof QMod.computeFusionEntropicaCuantitativa === 'function') {
+        fusion4 = QMod.computeFusionEntropicaCuantitativa(sorteosBaseQuant, q);
+      }
+    } catch (err) {
+      fusionErr = err;
+      console.error('Error en computeFusionEntropicaCuantitativa:', err);
+    }
+    state.quant.fusion4 = fusion4;
+
+    if (!fusion4 && fusionGridEl) {
+      if (fusionKpisEl) fusionKpisEl.innerHTML = '';
+      fusionGridEl.innerHTML = `<div style="grid-column:1/-1;padding:1rem;text-align:center;color:var(--text-muted);font-size:0.84rem;">${
+        fusionErr
+          ? `No se pudo calcular la fusión (${fusionErr.message}). Pulsa "Recalcular Lab".`
+          : 'Se requieren al menos 20 sorteos y los resultados del Lab Cuantitativo para generar el Bloque Élite (4).'
+      }</div>`;
+    }
+
+    if (fusion4 && fusionKpisEl) {
+      fusionKpisEl.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Terminales 2C Únicas</span><span class="kpi-icon">🛡️</span></div>
+          <div class="kpi-value" style="color:var(--accent-amber);">${fusion4.terminales_2c_unicas} / ${fusion4.tickets.length}</div>
+          <div class="kpi-sub">3C únicas: <strong>${fusion4.terminales_3c_unicas}/${fusion4.tickets.length}</strong> (cero solapamiento)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Cobertura Bloque (4)</span><span class="kpi-icon">🎯</span></div>
+          <div class="kpi-value" style="color:var(--accent-cyan);">${fusion4.cobertura_2c_pct}%</div>
+          <div class="kpi-sub">Cobertura 3C: <strong>${fusion4.cobertura_3c_pct}%</strong> por sorteo</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Cohesión Entrópica</span><span class="kpi-icon">🌟</span></div>
+          <div class="kpi-value" style="color:var(--accent-emerald);">${fusion4.cohesion_media}x</div>
+          <div class="kpi-sub">Acompañamiento D1-D4 / D1-D2 / D3-D4</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Bloque 1×4 ($4.000)</span><span class="kpi-icon">💰</span></div>
+          <div class="kpi-value">$${fusion4.ev_todos_total_cop.toLocaleString()}</div>
+          <div class="kpi-sub">EV TODOS (${fusion4.ev_todos_pct}%) · Directo: <strong>$${fusion4.ev_directo_total_cop.toLocaleString()}</strong></div>
+        </div>
+      `;
+    }
+
+    if (fusion4 && fusionGridEl) {
+      fusionGridEl.innerHTML = fusion4.tickets.map(t => `
+        <div class="portfolio-ticket-card" style="border-color:${t.rank === 1 ? 'rgba(245, 158, 11, 0.6)' : 'rgba(56, 189, 248, 0.35)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+            <span class="badge ${t.rank === 1 ? 'badge-warning' : 'badge-info'}">#${t.rank} ÉLITE</span>
+            <span class="sign-badge" style="padding:0.15rem 0.5rem;font-size:0.74rem;">${renderSignoWithIcon(t.signo, 14)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="portfolio-ticket-num number-pill pred-save-trigger" data-save-num="${t.numero}" data-save-signo="${t.signo || ''}" data-save-origen="Fusión Oro×Cuantitativo (#${t.rank})" title="Clic para guardar #${t.numero} en Mis Jugadas" style="background:transparent;border:none;padding:0;color:${t.rank === 1 ? 'var(--accent-amber)' : 'var(--accent-cyan)'};">${t.numero}</span>
+            <span class="col-mono" style="font-size:0.86rem;font-weight:800;color:var(--accent-emerald);">${t.score_fusion}%</span>
+          </div>
+          <div style="font-size:0.7rem;font-weight:700;color:var(--text-main);opacity:0.9;">
+            ${t.origen_tag}${t.oro_rank ? ` (Oro #${t.oro_rank})` : ''}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+            <span class="convergencia-pill highlight">D1-D4: <strong>${t.r14_pct}%</strong> (${t.diff14_pct >= 0 ? '+' : ''}${t.diff14_pct}%)</span>
+            <span class="convergencia-pill">ML: <strong>${t.prob_ml_rel}%</strong></span>
+            <span class="convergencia-pill">2C *${t.t2}: <strong>${t.prob_2c_pct}%</strong></span>
+          </div>
+          <div style="font-size:0.71rem;color:var(--text-muted);display:flex;justify-content:space-between;">
+            <span>Cohesión: <strong>${t.cohesion}x</strong></span>
+            <span>3C *${t.t3}: <strong>${t.prob_3c_pct}%</strong></span>
+          </div>
+        </div>
+      `).join('');
     }
 
     // 2. Cartera Óptima de 8 Boletos
@@ -5044,6 +5195,20 @@
       navigator.clipboard.writeText(contenido).catch(() => {});
     }
     mostrarToast(`Cartera descargada (${nombre}) y copiada al portapapeles`, 'success');
+  }
+
+  function exportarFusion4QuantTxt() {
+    const f4 = state.quant && state.quant.fusion4;
+    if (!f4 || !f4.tickets || !f4.tickets.length) {
+      mostrarToast('Primero carga el Lab Cuantitativo para generar el Bloque Élite (4).', 'info');
+      return;
+    }
+    const contenido = f4.tickets.map(t => `${t.numero} 1000 TODOS`).join('\n') + '\n';
+    const nombre = descargarArchivoTexto(`fusion_oro_ml_${state.loteria}_${fechaHoyLocalISO()}.txt`, contenido);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(contenido).catch(() => {});
+    }
+    mostrarToast(`Bloque Élite descargado (${nombre}) y copiado al portapapeles`, 'success');
   }
 
   // ============================================================================
@@ -6299,6 +6464,19 @@
         items: port.tickets.map(t => ({ numero: t.numero, signo: t.signo || 'TODOS', fecha: hoy }))
       };
     }
+    if (tipoBloque === 'quant_fusion4') {
+      const f4 = state.quant && state.quant.fusion4;
+      if (!f4 || !f4.tickets || !f4.tickets.length) return null;
+      return {
+        titulo: 'Bloque Élite (4) — Convergencia Entrópica × Lab Cuantitativo',
+        origen: 'Fusión Oro × Cuantitativo',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        valorDefecto: 1000,
+        items: f4.tickets.map(t => ({ numero: t.numero, signo: t.signo || 'TODOS', fecha: hoy, tag: `#${t.rank}` }))
+      };
+    }
     return null;
   }
 
@@ -6469,9 +6647,18 @@
     // 2. Delegación global para botones [data-send-block] en los 5 predictores
     document.addEventListener('click', (e) => {
       const btnBlock = e.target.closest('[data-send-block]');
-      if (!btnBlock) return;
-      const tipo = btnBlock.getAttribute('data-send-block');
-      if (tipo) abrirModalGuardarLote(tipo);
+      if (btnBlock) {
+        const tipo = btnBlock.getAttribute('data-send-block');
+        if (tipo) abrirModalGuardarLote(tipo);
+        return;
+      }
+
+      const btnPhoto = e.target.closest('[data-photo-block]');
+      if (btnPhoto) {
+        e.preventDefault();
+        const tipo = btnPhoto.getAttribute('data-photo-block');
+        if (tipo) descargarFotoBloque(tipo);
+      }
     });
 
     // 3. Eventos de la Modal de Guardar Lote
@@ -6530,6 +6717,347 @@
           if (btnOk) { btnOk.disabled = false; btnOk.textContent = `💾 Guardar Bloque (${payload.length})`; }
         }
       });
+    }
+  }
+
+  function construirPayloadFotoBloque(tipoBloque) {
+    const lotLabel = state.loteria === 'luna'
+      ? 'Astro Luna'
+      : (state.loteria === 'sol' ? 'Astro Sol' : 'Combinado');
+    const sorteos = obtenerSorteosFiltrados();
+    const ult = sorteos && sorteos.length ? sorteos[0] : null;
+    const fechaTag = fechaHoyLocalISO();
+    const baseStr = ult
+      ? `Último sorteo base: #${ult.n} ${ult.s || ''} (${formatearFechaHumana(ult.f)})`
+      : `Fecha: ${formatearFechaHumana(fechaTag)}`;
+
+    if (tipoBloque === 'secuencial_base') {
+      const sec = state.calculos.secuencial;
+      if (!sec || !sec.consolidado) return null;
+      const cons = sec.consolidado;
+      const baseSec = sec.sorteoBase || ult;
+      const modoTxt = sec.esBacktest ? `Simulación · Base #${baseSec.n} (${baseSec.f})` : `En Vivo · Base #${baseSec.n} ${baseSec.s || ''} (${formatearFechaHumana(baseSec.f)})`;
+      const items = [
+        {
+          rankLabel: '★ NÚMERO ESTRELLA',
+          numero: cons.numeroEstrella,
+          score: `${cons.confianzaPromedio}%`,
+          meta: 'Certeza prom.',
+          sub: `Profundidad media: ${cons.profundidadPromedio} sorteos · Top 2C: *${cons.top2CFinal ? cons.top2CFinal.par : '--'} · Top 3C: *${cons.top3CFinal ? cons.top3CFinal.trio : '---'}`,
+          color: '#f59e0b',
+          highlight: true
+        }
+      ].concat((cons.alternativos || []).slice(0, 3).map((num, idx) => ({
+        rankLabel: `ALTERNATIVO #${idx + 1}`,
+        numero: num,
+        score: '4 Cifras',
+        meta: 'Cruce 2º lugar',
+        sub: 'Variación posicional cruzando segundos lugares N-grama',
+        color: idx === 0 ? '#38bdf8' : (idx === 1 ? '#a855f7' : '#10b981')
+      })));
+
+      return {
+        titulo: 'Predictor Secuencial — Bloque Consolidado',
+        subtitulo: 'Patrones históricos multi-nivel (N-gramas) · Pronóstico Estrella + 3 Alternativos',
+        loteriaLabel: lotLabel,
+        badgeDerecho: 'Bloque de 4',
+        baseInfo: modoTxt,
+        kpis: [
+          { label: 'Certeza Promedio', value: `${cons.confianzaPromedio}%`, sub: 'Dominancia dígitos #1', color: '#38bdf8' },
+          { label: 'Profundidad Máx.', value: `${cons.profundidadPromedio}s`, sub: 'Longitud de patrón', color: '#a855f7' },
+          { label: 'Terminal Top 2C', value: cons.top2CFinal ? `*${cons.top2CFinal.par}` : '--', sub: cons.top2CFinal ? `${cons.top2CFinal.pct}% (${cons.top2CFinal.freq}x)` : '', color: '#10b981' },
+          { label: 'Trío Top 3C', value: cons.top3CFinal ? `*${cons.top3CFinal.trio}` : '---', sub: cons.top3CFinal ? `${cons.top3CFinal.pct}% (${cons.top3CFinal.freq}x)` : '', color: '#f59e0b' }
+        ],
+        items,
+        filename: `${state.loteria}_secuencial_consolidado_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'secuencial_top8') {
+      const top8 = (state.calculos.top8Convergencia || []).slice(0, 8);
+      if (!top8.length) return null;
+      const sec = state.calculos.secuencial;
+      const baseSec = (sec && sec.sorteoBase) ? sec.sorteoBase : ult;
+      const modoTxt = (sec && sec.esBacktest && baseSec)
+        ? `Simulación · Base #${baseSec.n} (${baseSec.f})`
+        : (baseSec ? `En Vivo · Base #${baseSec.n} ${baseSec.s || ''} (${formatearFechaHumana(baseSec.f)})` : baseStr);
+
+      const gen = generarContenidoFicheroApuestas();
+      const extraSection = (gen && gen.numEspecial) ? {
+        titulo: `🎲 Bloque Comodín C2-C3: #${gen.numEspecial} (${gen.firstDigit}-${gen.d2}-${gen.d3}-${gen.lastDigit})`,
+        subtitulo: 'Combinación especial con primer y último dígito dominante + C2/C3 re-sorteadas ($500 c/u)',
+        items: ['TODOS', 'Leo', 'Escorpion', normalizarSignoParaCombo(gen.signoComun)].map(s => ({
+          numero: gen.numEspecial,
+          signo: s,
+          valor: 500
+        }))
+      } : null;
+
+      return {
+        titulo: 'Predictor Secuencial — Los 8 Números de Oro',
+        subtitulo: 'Motor de Convergencia Entrópica (Secuencial + Matrices + Acompañamiento D1-D4)',
+        loteriaLabel: lotLabel,
+        badgeDerecho: 'Top 8 Oro · 2 Bloques',
+        baseInfo: modoTxt,
+        items: top8.map((it, idx) => ({
+          rankLabel: `#${it.rank || (idx + 1)} ORO`,
+          numero: it.numero,
+          signo: it.signo || 'TODOS',
+          score: `${it.score}%`,
+          meta: `Cohesión ${it.cohesionScore}x`,
+          sub: `D1-D4: ${it.r14}% (${it.diff14Pct >= 0 ? '+' : ''}${it.diff14Pct}%) · Par Fin: ${it.r34}% · Sec: ${it.secAvg}%`,
+          color: idx === 0 ? '#f59e0b' : (idx < 4 ? '#38bdf8' : '#a855f7'),
+          highlight: idx === 0
+        })),
+        extraSection,
+        filename: `${state.loteria}_secuencial_top8_oro_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'secuencial_comodin') {
+      const gen = generarContenidoFicheroApuestas();
+      if (!gen || !gen.numEspecial) return null;
+      const signoComunNorm = normalizarSignoParaCombo(gen.signoComun);
+      const signos = ['TODOS', 'Leo', 'Escorpion', signoComunNorm];
+      const colors = ['#f59e0b', '#38bdf8', '#a855f7', '#10b981'];
+      return {
+        titulo: `Predictor Secuencial — Bloque Comodín #${gen.numEspecial}`,
+        subtitulo: `Re-sorteo C2 y C3 (${gen.firstDigit} - ${gen.d2} - ${gen.d3} - ${gen.lastDigit}) · 4 Jugadas de $500`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: 'Bloque Comodín (4)',
+        baseInfo: baseStr,
+        items: signos.map((s, idx) => ({
+          rankLabel: `BOLETO #${idx + 1}`,
+          numero: gen.numEspecial,
+          signo: s,
+          score: '$500',
+          meta: s === 'TODOS' ? 'Todos los signos' : 'Signo directo',
+          sub: `Línea TXT: ${gen.numEspecial} 500 ${signoParaTxt(s)}`,
+          color: colors[idx],
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_comodin_${gen.numEspecial}_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'pronosticos_top5') {
+      const combs = (state.calculos.combinacionesTop5 || []).slice(0, 5);
+      if (!combs.length) return null;
+      return {
+        titulo: 'Pronósticos IA — Super Combinaciones Top 5',
+        subtitulo: 'Cruce JEV entre Top 5 (2C Iniciales) × Top 5 (2C Terminales) + Signos Rezagados',
+        loteriaLabel: lotLabel,
+        badgeDerecho: 'Top 5 IA',
+        baseInfo: baseStr,
+        items: combs.map((c, idx) => ({
+          rankLabel: `TOP #${c.rank || (idx + 1)}`,
+          numero: c.numero,
+          signo: c.signo || 'TODOS',
+          score: `${c.scoreGlobal} pts`,
+          meta: c.esInedito ? 'Inédito' : 'Histórico',
+          sub: `2C Ini: ${c.parIni} (${c.atrasoIni}s) · 2C Fin: ${c.parFin} (${c.atrasoFin}s)`,
+          color: idx === 0 ? '#f59e0b' : '#38bdf8',
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_pronosticos_top5_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'pronosticos_4c') {
+      const proms = (state.calculos.pronosticos || []).slice(0, 8);
+      if (!proms.length) return null;
+      return {
+        titulo: 'Pronósticos IA — Proyecciones 4 Cifras',
+        subtitulo: 'Motor Estadístico Posicional (Matriz 100d + Distancias Modulares)',
+        loteriaLabel: lotLabel,
+        badgeDerecho: `${proms.length} Candidatos`,
+        baseInfo: baseStr,
+        items: proms.map((p, idx) => ({
+          rankLabel: `OPCIÓN #${idx + 1}`,
+          numero: p.num,
+          score: `${p.score}%`,
+          meta: 'Prob. comp.',
+          sub: String(p.razon || '').replace(/<[^>]+>/g, ''),
+          color: idx === 0 ? '#10b981' : '#38bdf8',
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_pronosticos_4c_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'polinomico_5') {
+      const poly = state.calculos.polinomico;
+      if (!poly || !poly.predicciones) return null;
+      return {
+        titulo: 'Predictor Polinómico — 5 Fórmulas + Híbrida',
+        subtitulo: `Ventana W=${poly.windowSize} sorteos · Consenso ponderado: #${poly.numeroConsenso}`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: `Consenso #${poly.numeroConsenso}`,
+        baseInfo: poly.sorteoBase ? `Sorteo Base: #${poly.sorteoBase.n} (${formatearFechaHumana(poly.sorteoBase.f)})` : baseStr,
+        items: poly.predicciones.map(p => ({
+          rankLabel: `${p.code} · ${p.nombreCorto}`,
+          numero: p.numero,
+          score: p.backtest ? `${p.backtest.pctExacto.toFixed(1)}%` : '',
+          meta: p.backtest ? `±1: ${p.backtest.pctCercano.toFixed(1)}%` : '',
+          sub: `Saltos: +${p.saltos.join(', +')} · ${p.esMejorBacktest ? '★ Mejor Backtest' : p.ecuacionTipo}`,
+          color: p.color,
+          highlight: !!p.esMejorBacktest || p.id === 'f5'
+        })),
+        filename: `${state.loteria}_polinomico_5formulas_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'adaptativo_top8') {
+      const adp = state.calculos.adaptativo;
+      if (!adp || !adp.top4C) return null;
+      const topSigno = adp.signo && adp.signo.ranking[0] ? adp.signo.ranking[0].signo : '';
+      return {
+        titulo: 'Predictor Adaptativo — Top 8 Próximo Sorteo',
+        subtitulo: `Ensamble Bayesiano (10 Expertos) · Estrella: #${adp.numeroEstrella} ${topSigno}`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: `Próximo: ${formatearFechaHumana(adp.fechaProx)}`,
+        baseInfo: adp.contextoDia
+          ? `${baseStr} · Ref. Día (${adp.contextoDia.loteria}): #${adp.contextoDia.numero}`
+          : baseStr,
+        items: adp.top4C.slice(0, 8).map((x, idx) => ({
+          rankLabel: idx === 0 ? '★ #1 ESTRELLA' : `#${idx + 1} ENSAMBLE`,
+          numero: x.numero,
+          signo: x.signoSugerido || 'TODOS',
+          score: `${x.lift.toFixed(2)}×`,
+          meta: 'Lift vs azar',
+          sub: `Walk-Forward (${adp.validacion.evalN}d): Exacto ${adp.validacion.pctEns.toFixed(2)}% · Top-3: ${adp.validacion.pctTop3Ens.toFixed(1)}%`,
+          color: idx === 0 ? '#f59e0b' : (idx < 4 ? '#38bdf8' : '#10b981'),
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_adaptativo_top8_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'adaptativo_semanal') {
+      const adp = state.calculos.adaptativo;
+      if (!adp || !adp.horizon || !adp.horizon.dias) return null;
+      const dias = adp.horizon.dias.slice(0, 14);
+      return {
+        titulo: `Proyección Semanal / Rango (${adp.horizon.H} Sorteos)`,
+        subtitulo: `Cronograma día por día del ${formatearFechaHumana(adp.horizon.fechaInicio)} al ${formatearFechaHumana(adp.horizon.fechaFin)}`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: `${dias.length} días`,
+        baseInfo: baseStr,
+        cardHeight: dias.length > 8 ? 104 : 128,
+        items: dias.map((d, idx) => ({
+          rankLabel: `DÍA +${d.h} (${d.dia})`,
+          numero: d.numero,
+          signo: d.signo || 'TODOS',
+          score: formatearFechaHumana(d.fecha).slice(0, 5),
+          meta: `2C *${d.top2C.par}`,
+          sub: `Fecha: ${formatearFechaHumana(d.fecha)} · Terminal 2C más probable: *${d.top2C.par} (${(d.top2C.prob * 100).toFixed(2)}%)`,
+          color: idx === 0 ? '#f59e0b' : '#38bdf8',
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_proyeccion_${adp.horizon.H}d_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'quant_cartera') {
+      const q = state.quant && state.quant.data;
+      const modo = state.quant.portfolioMode || 'diversificada';
+      const port = q && q.cartera && (q.cartera[modo] || q.cartera.diversificada);
+      if (!port || !port.tickets) return null;
+      return {
+        titulo: 'Lab Cuantitativo (ML) — Cartera Óptima de 8 Boletos',
+        subtitulo: `Modo: ${modo === 'diversificada' ? 'Cobertura 2C/3C' : 'Máx. Verosimilitud'} · Cobertura 2C: ${port.cobertura_2c_pct}% · 3C: ${port.cobertura_3c_pct}%`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: '8 Boletos ML',
+        baseInfo: baseStr,
+        items: port.tickets.map((t, idx) => ({
+          rankLabel: `#${t.rank} ÓPTIMO`,
+          numero: t.numero,
+          signo: t.signo || 'TODOS',
+          score: `${t.prob_4c_rel}%`,
+          meta: 'Prob. rel.',
+          sub: `2C *${t.t2} (${t.prob_2c_pct}%) · 3C *${t.t3} (${t.prob_3c_pct}%)`,
+          color: idx < 3 ? '#f59e0b' : '#10b981',
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_cartera_ml_8_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'quant_fusion4') {
+      const f4 = state.quant && state.quant.fusion4;
+      if (!f4 || !f4.tickets || !f4.tickets.length) return null;
+      return {
+        titulo: 'Bloque Élite (4) — Convergencia Entrópica × ML',
+        subtitulo: 'Fusión de Los 8 Números de Oro (N-gramas + Cohesión D1-D4) con Meta-Ensamble Cuantitativo y Cobertura 4/4',
+        loteriaLabel: lotLabel,
+        badgeDerecho: 'Bloque Élite (4)',
+        baseInfo: baseStr,
+        kpis: [
+          { label: 'Terminales 2C Únicas', value: `${f4.terminales_2c_unicas}/4`, sub: `3C únicas: ${f4.terminales_3c_unicas}/4`, color: '#f59e0b' },
+          { label: 'Cobertura 2C', value: `${f4.cobertura_2c_pct}%`, sub: `3C: ${f4.cobertura_3c_pct}%`, color: '#38bdf8' },
+          { label: 'Cohesión Media', value: `${f4.cohesion_media}x`, sub: 'D1-D4 / D1-D2 / D3-D4', color: '#10b981' },
+          { label: 'Signos Top', value: f4.signos_top[0] || 'Aries', sub: f4.signos_top.slice(1, 3).join(' · '), color: '#a855f7' }
+        ],
+        items: f4.tickets.map((t, idx) => ({
+          rankLabel: `#${t.rank} ÉLITE`,
+          numero: t.numero,
+          signo: t.signo || 'TODOS',
+          score: `${t.score_fusion}%`,
+          meta: `Cohesión ${t.cohesion}x`,
+          sub: `${t.origen_tag.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')} · D1-D4: ${t.r14_pct}% · ML: ${t.prob_ml_rel}% · 2C *${t.t2}`,
+          color: idx === 0 ? '#f59e0b' : (idx === 1 ? '#38bdf8' : (idx === 2 ? '#10b981' : '#a855f7')),
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_bloque_elite_oro_ml_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'custom_bloque4') {
+      const res = state.jugadas.customResult;
+      if (!res || !res.posibilidades) return null;
+      const sigEl = document.getElementById('jugCustomSigno');
+      const fecEl = document.getElementById('jugCustomFecha');
+      const signoModo = (sigEl && sigEl.value) || 'TODOS';
+      const fechaSel = (fecEl && fecEl.value) || fechaTag;
+      return {
+        titulo: `Tu Número #${res.numeroBase} + ${res.predNombre}`,
+        subtitulo: `Bloque personalizado de 4 posibilidades · ${res.detalleMotor}`,
+        loteriaLabel: res.loteria === 'sol' ? 'Astro Sol' : 'Astro Luna',
+        badgeDerecho: `Sorteo: ${formatearFechaHumana(fechaSel)}`,
+        baseInfo: `Número base elegido: #${res.numeroBase}`,
+        items: res.posibilidades.map(p => ({
+          rankLabel: `#${p.rank} ${p.titulo}`,
+          numero: p.numero,
+          signo: signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo,
+          score: p.esBase ? 'BASE' : 'FUSIÓN',
+          meta: res.loteria === 'sol' ? 'Astro Sol' : 'Astro Luna',
+          sub: p.regla,
+          color: p.color,
+          highlight: p.esBase
+        })),
+        filename: `${res.loteria}_personal_${res.numeroBase}_${fechaTag}`
+      };
+    }
+
+    return null;
+  }
+
+  async function descargarFotoBloque(tipoBloque) {
+    if (!window.AstroShareCard || typeof window.AstroShareCard.downloadBlockPhoto !== 'function') {
+      mostrarToast('El generador de fotos no está disponible en este momento.', 'error');
+      return;
+    }
+    const payload = construirPayloadFotoBloque(tipoBloque);
+    if (!payload) {
+      mostrarToast('Primero calcula las predicciones de este bloque para descargar la foto.', 'info');
+      return;
+    }
+    try {
+      const filename = await window.AstroShareCard.downloadBlockPhoto(payload);
+      mostrarToast(`Foto PNG descargada: ${filename}`, 'success');
+    } catch (err) {
+      console.error('Error generando foto PNG del bloque:', tipoBloque, err);
+      mostrarToast(`No se pudo generar la foto: ${err.message}`, 'error');
     }
   }
 
