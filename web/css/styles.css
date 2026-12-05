@@ -3590,3 +3590,74 @@ th.sortable-th.active-sort .sort-icon {
 .lote-chip-rm:hover {
   color: var(--accent-rose);
 }
+
+/* ==============================================================================
+   MODO DISTANCIAS BASE 10 EN PREDICTORES (SUBTÍTULO DB10 & BANNER)
+   ============================================================================== */
+
+.pred-base10-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: 1.1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(56, 189, 248, 0.08));
+  font-size: 0.8rem;
+  color: var(--text-main);
+}
+
+.pred-base10-banner code {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--accent-amber);
+  background: rgba(15, 23, 42, 0.45);
+  padding: 0.12rem 0.42rem;
+  border-radius: 4px;
+}
+
+[data-theme="light"] .pred-base10-banner code {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.db10-pred-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.22rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-amber);
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  width: fit-content;
+}
+
+.db10-pred-sub-inline {
+  display: block;
+  margin-top: 0.18rem;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent-amber);
+  opacity: 0.95;
+}
+
+[data-theme="light"] .db10-pred-sub {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+[data-theme="light"] .db10-pred-sub-inline {
+  color: #b45309;
+}

@@ -31,8 +31,8 @@ SIGNOS_LISTA = [
 ]
 SIGNO_TO_IDX = {s.lower(): i for i, s in enumerate(SIGNOS_LISTA)}
 
-# Cache en memoria indexado por (firma_dataset, loteria, eval_window)
-_QUANT_CACHE: Dict[Tuple[str, str, int], Dict[str, Any]] = {}
+# Cache en memoria indexado por (firma_dataset, loteria, eval_window, modo)
+_QUANT_CACHE: Dict[Tuple[str, str, int, str], Dict[str, Any]] = {}
 
 
 # ============================================================================
@@ -969,26 +969,44 @@ def optimizar_cartera_tickets(
 # PUNTO DE ENTRADA PRINCIPAL
 # ============================================================================
 
-def ejecutar_analisis_cuantitativo(loteria: str = 'luna', eval_window: int = 300) -> Dict[str, Any]:
+def ejecutar_analisis_cuantitativo(
+    loteria: str = 'luna',
+    eval_window: int = 300,
+    modo: str = 'numeros',
+) -> Dict[str, Any]:
     """Ejecuta el pipeline cuantitativo completo con caché por firma del dataset en Supabase."""
     lot = loteria.lower() if loteria else 'luna'
     if lot not in ('luna', 'sol', 'combinados'):
         lot = 'luna'
+    modo_clean = 'base10' if (modo or '').lower() == 'base10' else 'numeros'
     eval_win = max(50, min(1000, int(eval_window)))
 
     data, firma = _cargar_dataset_memoria()
-    cache_key = (firma, lot, eval_win)
+    cache_key = (firma, lot, eval_win, modo_clean)
     if cache_key in _QUANT_CACHE:
         return _QUANT_CACHE[cache_key]
 
     crono = _construir_lista_cronologica(data, lot)
-    if len(crono) < 60:
-        return {'ok': False, 'error': 'Datos insuficientes para análisis cuantitativo (mínimo 60 sorteos).'}
+    if len(crono) < 62:
+        return {'ok': False, 'error': 'Datos insuficientes para análisis cuantitativo (mínimo 62 sorteos).'}
 
-    n = len(crono)
-    digits_mat = np.array([r['d'] for r in crono], dtype=np.int32)
-    sign_idx = np.array([normalize_sign_index(r.get('s', '')) for r in crono], dtype=np.int32)
-    fechas = [r['f'] for r in crono]
+    if modo_clean == 'base10':
+        # Serie de distancias Base 10 (salto modular hacia adelante respecto al sorteo anterior)
+        b10_rows = []
+        for idx in range(1, len(crono)):
+            prev_d = crono[idx - 1]['d']
+            curr_d = crono[idx]['d']
+            db10_d = [(int(curr_d[k]) - int(prev_d[k]) + 10) % 10 for k in range(4)]
+            b10_rows.append((db10_d, crono[idx]))
+        n = len(b10_rows)
+        digits_mat = np.array([row[0] for row in b10_rows], dtype=np.int32)
+        sign_idx = np.array([normalize_sign_index(row[1].get('s', '')) for row in b10_rows], dtype=np.int32)
+        fechas = [row[1]['f'] for row in b10_rows]
+    else:
+        n = len(crono)
+        digits_mat = np.array([r['d'] for r in crono], dtype=np.int32)
+        sign_idx = np.array([normalize_sign_index(r.get('s', '')) for r in crono], dtype=np.int32)
+        fechas = [r['f'] for r in crono]
 
     # 1. Auditoría Forense
     forense = analizar_forense(digits_mat, sign_idx, fechas, data)
@@ -1041,6 +1059,7 @@ def ejecutar_analisis_cuantitativo(loteria: str = 'luna', eval_window: int = 300
     resultado = {
         'ok': True,
         'loteria': lot,
+        'modo': modo_clean,
         'total_sorteos': n,
         'ultimo_sorteo': crono[-1],
         'edge': {

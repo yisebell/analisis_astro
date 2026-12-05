@@ -172,9 +172,10 @@ def api_quant(
     request: Request,
     loteria: str = Query(default="luna", pattern="^(luna|sol|combinados)$"),
     window: int = Query(default=300, ge=50, le=1000),
+    modo: str = Query(default="numeros", pattern="^(numeros|base10)$"),
     user: AuthenticatedUser = Depends(require_active_user),
 ):
-    resultado = ejecutar_analisis_cuantitativo(loteria=loteria, eval_window=window)
+    resultado = ejecutar_analisis_cuantitativo(loteria=loteria, eval_window=window, modo=modo)
     raw = json.dumps(resultado, default=_json_default, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return Response(content=raw, media_type="application/json; charset=utf-8")
 

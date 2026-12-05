@@ -1927,6 +1927,382 @@ window.AstroEngine = (function () {
         data3D: data3D,
         data4D: data4D
       };
+    },
+
+    /**
+     * Suma modular dígito a dígito (Base 10): (numeroBase + db10Pred) mod 10.
+     * Convierte una distancia Base 10 predicha en el número jugable de 4 cifras.
+     */
+    sumarDB10ANumero: function (numeroBase, db10Pred) {
+      const b = pad(String(numeroBase || '0000').replace(/[^0-9]/g, ''), 4);
+      const d = pad(String(db10Pred || '0000').replace(/[^0-9]/g, ''), 4);
+      let out = '';
+      for (let k = 0; k < 4; k++) {
+        out += String((parseInt(b[k], 10) + parseInt(d[k], 10)) % 10);
+      }
+      return out;
+    },
+
+    /**
+     * Suma modular para subcadenas de 2 o 3 cifras a partir de una posición (startPos: 0, 1 o 2).
+     */
+    sumarSliceDB10: function (numeroBase, dbSlice, startPos) {
+      const b = pad(String(numeroBase || '0000').replace(/[^0-9]/g, ''), 4);
+      const s = String(dbSlice || '').replace(/[^0-9]/g, '');
+      const pos0 = typeof startPos === 'number' ? startPos : (4 - s.length);
+      let out = '';
+      for (let k = 0; k < s.length; k++) {
+        const idx = pos0 + k;
+        if (idx >= 0 && idx < 4) {
+          out += String((parseInt(b[idx], 10) + parseInt(s[k], 10)) % 10);
+        }
+      }
+      return out;
+    },
+
+    /**
+     * Operación inversa: calcula la distancia Base 10 exacta entre numeroBase y numeroObjetivo.
+     */
+    restarNumeroADB10: function (numeroBase, numeroObjetivo) {
+      const b = pad(String(numeroBase || '0000').replace(/[^0-9]/g, ''), 4);
+      const t = pad(String(numeroObjetivo || '0000').replace(/[^0-9]/g, ''), 4);
+      let out = '';
+      for (let k = 0; k < 4; k++) {
+        out += String((parseInt(t[k], 10) - parseInt(b[k], 10) + 10) % 10);
+      }
+      return out;
+    },
+
+    /**
+     * Construye una serie histórica de Distancias Base 10 (db10) totalmente compatible
+     * con todos los motores de predicción (Secuencial, Polinómico, Adaptativo, Pronósticos IA y Quant).
+     * Mantiene alineación 1-a-1 de índices [0 .. N-2] con `sorteos` (descarta únicamente
+     * el registro más antiguo sin antecesor real para no sesgar con '0000').
+     */
+    construirSerieBase10: function (sorteos) {
+      if (!Array.isArray(sorteos) || sorteos.length === 0) return [];
+      const limite = sorteos.length > 2 ? sorteos.length - 1 : sorteos.length;
+      const base = new Array(limite);
+
+      for (let i = 0; i < limite; i++) {
+        const s = sorteos[i];
+        let db10Str = (s.db10 && /^\d{4}$/.test(String(s.db10))) ? String(s.db10) : '';
+        if (!db10Str && Array.isArray(s.c) && s.c.length === 4) {
+          db10Str = s.c.join('');
+        }
+        if (!db10Str && i + 1 < sorteos.length) {
+          db10Str = this.restarNumeroADB10(sorteos[i + 1].n, s.n);
+        }
+        if (!/^\d{4}$/.test(db10Str)) db10Str = '0000';
+        const dArr = [
+          parseInt(db10Str[0], 10),
+          parseInt(db10Str[1], 10),
+          parseInt(db10Str[2], 10),
+          parseInt(db10Str[3], 10)
+        ];
+        base[i] = {
+          f: s.f,
+          n: db10Str,
+          s: s.s,
+          l: s.l,
+          d: dArr,
+          origN: pad(s.n || '0000', 4),
+          origD: Array.isArray(s.d) && s.d.length === 4 ? s.d : pad(s.n || '0000', 4).split('').map(Number),
+          c: [0, 0, 0, 0],
+          dist: [0, 0, 0, 0],
+          db10: '0000'
+        };
+      }
+
+      // Calcular saltos de segundo orden sobre la serie Base 10 (para motores que leen c / dist / db10)
+      for (let i = 0; i < limite; i++) {
+        const ant = (i + 1 < limite) ? base[i + 1] : null;
+        if (ant) {
+          const d = base[i].d;
+          const antD = ant.d;
+          const calcs = [0, 0, 0, 0];
+          const dists = [0, 0, 0, 0];
+          for (let k = 0; k < 4; k++) {
+            calcs[k] = (d[k] - antD[k] + 10) % 10;
+            const diff = Math.abs(d[k] - antD[k]);
+            dists[k] = Math.min(diff, 10 - diff);
+          }
+          base[i].c = calcs;
+          base[i].dist = dists;
+          base[i].db10 = calcs.join('');
+        }
+      }
+
+      return base;
+    },
+
+    /**
+     * ==============================================================================
+     * FUSIÓN SECUENCIAL NORMAL × DISTANCIAS BASE 10 (8 RESULTADOS)
+     * ==============================================================================
+     * Combina el Motor Secuencial + Convergencia Entrópica sobre números reales
+     * con el mismo motor operando sobre Distancias Base 10 (proyectadas al espacio
+     * de números reales mediante (valorActual + db10) mod 10).
+     * Sin fuga de datos: respeta estrictamente targetIdx para backtesting real.
+     */
+    computeFusionSecuencialNormalYBase10: function (sorteosReal, targetIdx) {
+      if (!Array.isArray(sorteosReal) || sorteosReal.length < 15) return null;
+      const tIdx = (typeof targetIdx === 'number' && targetIdx >= 0)
+        ? Math.min(targetIdx, sorteosReal.length - 6)
+        : 0;
+
+      const serieB10 = this.construirSerieBase10(sorteosReal);
+      if (serieB10.length < 12 || tIdx >= serieB10.length - 4) return null;
+
+      const baseSorteo = sorteosReal[tIdx];
+      const baseNum = pad(baseSorteo.n || '0000', 4);
+      const baseDigs = [0, 1, 2, 3].map(k => parseInt(baseNum[k], 10));
+
+      // 1. Ejecutar ambos motores sin fuga en targetIdx
+      const sorteosSinFuga = tIdx > 0 ? sorteosReal.slice(tIdx) : sorteosReal;
+      const serieB10SinFuga = tIdx > 0 ? serieB10.slice(tIdx) : serieB10;
+
+      const secNorm = this.computePredictorSecuencial(sorteosReal, tIdx, 7);
+      const secB10 = this.computePredictorSecuencial(serieB10, tIdx, 7);
+      const top8Norm = this.computeConvergenciaEntropica(sorteosReal, tIdx) || [];
+      const top8B10Raw = this.computeConvergenciaEntropica(serieB10, tIdx) || [];
+
+      const matsNorm = this.computeMatrices(sorteosSinFuga) || {};
+      const mat100Norm = (matsNorm[100] || matsNorm[sorteosSinFuga.length] || Object.values(matsNorm)[0] || {}).matriz || [];
+
+      const matsB10 = this.computeMatrices(serieB10SinFuga) || {};
+      const mat100B10 = (matsB10[100] || matsB10[serieB10SinFuga.length] || Object.values(matsB10)[0] || {}).matriz || [];
+
+      const distNorm = this.computeDistancias(sorteosSinFuga);
+      const topDistsNorm = (distNorm && distNorm.mayorProb ? distNorm.mayorProb : [])
+        .slice().sort((a, b) => b.promedio - a.promedio).map(x => x.distancia).slice(0, 2);
+
+      // 2. Distribuciones posicionales en espacio real (pNorm) y desde Base 10 proyectado (pB10Real)
+      const pNorm = [];
+      const pB10Real = [];
+      const pFusion = [];
+      const topDigsPorPos = [];
+
+      for (let p = 0; p < 4; p++) {
+        const colPct = 'pct' + (p + 1);
+        const posSecN = secNorm && secNorm.posiciones ? secNorm.posiciones[p] : null;
+        const posSecB = secB10 && secB10.posiciones ? secB10.posiciones[p] : null;
+
+        const rawN = new Array(10).fill(0);
+        const rawBReal = new Array(10).fill(0);
+        let sumN = 0;
+        let sumB = 0;
+
+        for (let d = 0; d < 10; d++) {
+          const itemN = posSecN ? (posSecN.ranking.find(x => x.digit === d) || { pct: 10 }) : { pct: 10 };
+          const mN = (mat100Norm[d] && mat100Norm[d][colPct]) ? mat100Norm[d][colPct] : 10;
+          const distR = Math.min((d - baseDigs[p] + 10) % 10, (baseDigs[p] - d + 10) % 10);
+          const dBonus = topDistsNorm.includes(distR) ? 12 : 0;
+          rawN[d] = Math.max(1, itemN.pct * 0.60 + mN * 0.28 + dBonus);
+          sumN += rawN[d];
+
+          // Para el dígito real `d`, el salto Base 10 necesario desde `baseDigs[p]` es `delta`
+          const delta = (d - baseDigs[p] + 10) % 10;
+          const itemB = posSecB ? (posSecB.ranking.find(x => x.digit === delta) || { pct: 10 }) : { pct: 10 };
+          const mB = (mat100B10[delta] && mat100B10[delta][colPct]) ? mat100B10[delta][colPct] : 10;
+          rawBReal[d] = Math.max(1, itemB.pct * 0.65 + mB * 0.35);
+          sumB += rawBReal[d];
+        }
+
+        const probN = rawN.map(v => v / (sumN || 1));
+        const probB = rawBReal.map(v => v / (sumB || 1));
+        pNorm.push(probN);
+        pB10Real.push(probB);
+
+        // Producto de expertos (52% Secuencial Normal × 48% Secuencial Base 10)
+        const pf = new Array(10).fill(0);
+        let sumF = 0;
+        for (let d = 0; d < 10; d++) {
+          pf[d] = Math.pow(probN[d], 0.52) * Math.pow(probB[d], 0.48);
+          sumF += pf[d];
+        }
+        for (let d = 0; d < 10; d++) pf[d] = pf[d] / (sumF || 1);
+        pFusion.push(pf);
+
+        const top4 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort((a, b) => pf[b] - pf[a]).slice(0, 4);
+        topDigsPorPos.push(top4);
+      }
+
+      // 3. Matrices de co-ocurrencia (espacio normal y espacio Base 10, estrictamente > tIdx)
+      const c14N = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c12N = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c23N = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c34N = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      let countN = 0;
+      for (let i = tIdx + 1; i < sorteosReal.length; i++) {
+        const nStr = pad(sorteosReal[i].n || '0000', 4);
+        const d0 = +nStr[0], d1 = +nStr[1], d2 = +nStr[2], d3 = +nStr[3];
+        c14N[d0][d3]++; c12N[d0][d1]++; c23N[d1][d2]++; c34N[d2][d3]++;
+        countN++;
+      }
+      const expN = Math.max(1, countN / 100);
+
+      const c14B = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c12B = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c23B = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      const c34B = Array.from({ length: 10 }, () => new Array(10).fill(0));
+      let countB = 0;
+      for (let i = tIdx + 1; i < serieB10.length; i++) {
+        const bStr = pad(serieB10[i].n || '0000', 4);
+        const b0 = +bStr[0], b1 = +bStr[1], b2 = +bStr[2], b3 = +bStr[3];
+        c14B[b0][b3]++; c12B[b0][b1]++; c23B[b1][b2]++; c34B[b2][b3]++;
+        countB++;
+      }
+      const expB = Math.max(1, countB / 100);
+
+      // Mapas de consenso Top 8 Normal y Top 8 Base 10 (proyectados a número real)
+      const mapNorm = new Map();
+      top8Norm.forEach(item => mapNorm.set(item.numero, item));
+
+      const mapB10 = new Map();
+      top8B10Raw.forEach(item => {
+        const resNum = this.sumarDB10ANumero(baseNum, item.numero);
+        if (!mapB10.has(resNum)) {
+          mapB10.set(resNum, { ...item, db10: item.numero, resNum });
+        }
+      });
+
+      // Signos más maduros (JEV)
+      const topSignos = (typeof this.computePronosticosJEVSignos === 'function')
+        ? this.computePronosticosJEVSignos(sorteosSinFuga).slice(0, 4)
+        : [];
+      const signosLista = topSignos.length ? topSignos.map(x => x.signo) : ['Aries', 'Leo', 'Escorpion', 'Libra'];
+
+      // 4. Evaluar pool: Top 4^4 fusionados (256) + Top 8 Normal + Top 8 Base 10 proyectados
+      const poolMap = new Map();
+      const evaluarCand = (numStr) => {
+        if (!/^\d{4}$/.test(numStr) || poolMap.has(numStr)) return;
+        const d0 = +numStr[0], d1 = +numStr[1], d2 = +numStr[2], d3 = +numStr[3];
+        const db10Str = this.restarNumeroADB10(baseNum, numStr);
+        const b0 = +db10Str[0], b1 = +db10Str[1], b2 = +db10Str[2], b3 = +db10Str[3];
+
+        const p4F = pFusion[0][d0] * pFusion[1][d1] * pFusion[2][d2] * pFusion[3][d3];
+        const p4N = pNorm[0][d0] * pNorm[1][d1] * pNorm[2][d2] * pNorm[3][d3];
+        const p4B = pB10Real[0][d0] * pB10Real[1][d1] * pB10Real[2][d2] * pB10Real[3][d3];
+
+        const r14N = c14N[d0][d3] / expN;
+        const r12N = c12N[d0][d1] / expN;
+        const r23N = c23N[d1][d2] / expN;
+        const r34N = c34N[d2][d3] / expN;
+        const cohNorm = (r14N * 1.5 + r12N * 1.2 + r34N * 1.3 + r23N * 0.8) / 4.8;
+
+        const r14B = c14B[b0][b3] / expB;
+        const r12B = c12B[b0][b1] / expB;
+        const r23B = c23B[b1][b2] / expB;
+        const r34B = c34B[b2][b3] / expB;
+        const cohB10 = (r14B * 1.5 + r12B * 1.2 + r34B * 1.3 + r23B * 0.8) / 4.8;
+
+        const enNorm = mapNorm.has(numStr);
+        const enB10 = mapB10.has(numStr);
+        const consensoBonus = (enNorm && enB10) ? 1.24 : (enNorm ? 1.10 : (enB10 ? 1.10 : 1.0));
+
+        const liftF = p4F / 0.0001;
+        const liftAvg = (0.52 * (p4N / 0.0001) + 0.48 * (p4B / 0.0001));
+        const cohComb = (cohNorm * 0.55 + cohB10 * 0.45);
+        const rawScore = (0.60 * liftF + 0.40 * liftAvg) * Math.pow(Math.max(0.5, cohComb), 0.70) * consensoBonus;
+
+        const origenTag = (enNorm && enB10)
+          ? '👑 Doble Consenso (Normal + Base 10)'
+          : (enNorm
+            ? '🌟 Base Top 8 Normal + Refuerzo DB10'
+            : (enB10 ? '📐 Base Top 8 DB10 + Refuerzo Normal' : '⚡ Fusión N-Grama Normal × Base 10'));
+
+        poolMap.set(numStr, {
+          numero: numStr,
+          db10: db10Str,
+          baseNum: baseNum,
+          t2: numStr.slice(2, 4),
+          t3: numStr.slice(1, 4),
+          cohesionNorm: Number(cohNorm.toFixed(2)),
+          cohesionB10: Number(cohB10.toFixed(2)),
+          cohesionComb: Number(cohComb.toFixed(2)),
+          r14Norm: Math.round(r14N * 100),
+          diff14Norm: Math.round((r14N - 1) * 100),
+          r14B10: Math.round(r14B * 100),
+          r34Norm: Math.round(r34N * 100),
+          enNorm: enNorm,
+          enB10: enB10,
+          normRank: enNorm ? mapNorm.get(numStr).rank : null,
+          b10Rank: enB10 ? mapB10.get(numStr).rank : null,
+          origenTag: origenTag,
+          rawScore: rawScore
+        });
+      };
+
+      for (let a of topDigsPorPos[0])
+        for (let b of topDigsPorPos[1])
+          for (let c of topDigsPorPos[2])
+            for (let d of topDigsPorPos[3]) {
+              evaluarCand(`${a}${b}${c}${d}`);
+            }
+      top8Norm.forEach(x => evaluarCand(x.numero));
+      mapB10.forEach((_, resNum) => evaluarCand(resNum));
+
+      const candidatos = Array.from(poolMap.values()).sort((a, b) => b.rawScore - a.rawScore);
+      const maxRaw = candidatos.length ? candidatos[0].rawScore : 1;
+
+      // 5. Seleccionar 8 resultados evitando sobre-concentración de terminales 2C (máx 2 repeticiones por terminal)
+      const elegidos = [];
+      const usadosN = new Set();
+      const count2C = {};
+      for (let k = 0; k < 8; k++) {
+        let best = null;
+        let bestVal = -1;
+        for (let i = 0; i < candidatos.length; i++) {
+          const cand = candidatos[i];
+          if (usadosN.has(cand.numero)) continue;
+          const rep2 = count2C[cand.t2] || 0;
+          const divMult = rep2 === 0 ? 1.12 : (rep2 === 1 ? 0.96 : 0.78);
+          const val = cand.rawScore * divMult;
+          if (val > bestVal) {
+            bestVal = val;
+            best = cand;
+          }
+        }
+        if (!best) break;
+        elegidos.push(best);
+        usadosN.add(best.numero);
+        count2C[best.t2] = (count2C[best.t2] || 0) + 1;
+      }
+
+      const items = elegidos.map((c, idx) => {
+        const scorePct = Math.min(99.4, Math.max(58, Math.round((64 + (c.rawScore / (maxRaw || 1)) * 33.8) * 10) / 10));
+        return {
+          rank: idx + 1,
+          numero: c.numero,
+          db10: c.db10,
+          baseNum: baseNum,
+          signo: signosLista[idx % signosLista.length],
+          score: scorePct,
+          cohesionNorm: c.cohesionNorm,
+          cohesionB10: c.cohesionB10,
+          cohesionComb: c.cohesionComb,
+          r14Norm: c.r14Norm,
+          diff14Norm: c.diff14Norm,
+          r14B10: c.r14B10,
+          r34Norm: c.r34Norm,
+          enNorm: c.enNorm,
+          enB10: c.enB10,
+          normRank: c.normRank,
+          b10Rank: c.b10Rank,
+          origenTag: c.origenTag
+        };
+      });
+
+      const dobleConsensoCount = items.filter(x => x.enNorm && x.enB10).length;
+      return {
+        baseNum: baseNum,
+        baseFecha: baseSorteo.f,
+        baseSigno: baseSorteo.s || '',
+        dobleConsensoCount: dobleConsensoCount,
+        terminales2CUnicas: Object.keys(count2C).length,
+        items: items
+      };
     }
   };
 })();

@@ -159,8 +159,9 @@ def test_quant_serializes_numpy_scalars(monkeypatch):
     monkeypatch.setattr(
         main_mod,
         "ejecutar_analisis_cuantitativo",
-        lambda loteria="luna", eval_window=300: {
+        lambda loteria="luna", eval_window=300, modo="numeros": {
             "ok": np.bool_(True),
+            "modo": modo,
             "total_sorteos": np.int64(300),
             "score": np.float64(1.23),
         },
@@ -168,7 +169,12 @@ def test_quant_serializes_numpy_scalars(monkeypatch):
     res = client.get("/api/quant?loteria=luna&window=300", headers={"Authorization": "Bearer valid-token"})
     assert res.status_code == 200
     body = res.json()
-    assert body == {"ok": True, "total_sorteos": 300, "score": 1.23}
+    assert body["modo"] == "numeros"
+
+    res_b10 = client.get("/api/quant?loteria=luna&window=300&modo=base10", headers={"Authorization": "Bearer valid-token"})
+    assert res_b10.status_code == 200
+    assert res_b10.json()["modo"] == "base10"
+    assert body == {"ok": True, "modo": "numeros", "total_sorteos": 300, "score": 1.23}
 
 
 def test_favicon_assets_served():
