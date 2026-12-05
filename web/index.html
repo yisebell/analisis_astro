@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261205">
+  <link rel="stylesheet" href="css/styles.css?v=20261205b">
   <script>
     (function() {
       try {
@@ -215,9 +215,9 @@
         <div class="controls-cluster">
           <!-- Selector de Lotería -->
           <div class="segmented-control">
-            <button id="btnLuna" class="segmented-btn active">🌙 Astro Luna</button>
-            <button id="btnSol" class="segmented-btn">☀️ Astro Sol</button>
-            <button id="btnComb" class="segmented-btn">⚡ Combinado</button>
+            <button id="btnLuna" class="segmented-btn active" title="Cambiar a Astro Luna (Tecla L)">🌙 Astro Luna</button>
+            <button id="btnSol" class="segmented-btn" title="Cambiar a Astro Sol (Tecla S)">☀️ Astro Sol</button>
+            <button id="btnComb" class="segmented-btn" title="Cambiar a Combinado (Tecla C)">⚡ Combinado</button>
           </div>
 
           <!-- Selector de Ventana Temporal -->
@@ -1566,7 +1566,33 @@
              TAB 10B: PREDICTOR SECUENCIAL (N-GRAMAS / RETRO-PATRONES)
              ================================================================ -->
         <div id="tab-secuencial" class="tab-pane">
-          
+
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y MODO -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
+              <div class="segmented-control" data-pred-modo-group="secuencial">
+                <button type="button" class="segmented-btn active" data-pred-modo="secuencial" data-modo-val="numeros">🔢 Números</button>
+                <button type="button" class="segmented-btn" data-pred-modo="secuencial" data-modo-val="base10">📐 Distancias Base 10</button>
+              </div>
+              <span class="predictor-kbd-hint" title="Atajos de teclado: - sorteo anterior, + sorteo siguiente hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+            </div>
+            <div class="predictor-floating-right">
+              <span class="predictor-selector-label">Punto de análisis:</span>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="secuencial" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoSecuencial" class="time-select" style="min-width:215px;font-size:0.8rem;padding:0.4rem 0.6rem;">
+                  <!-- Opciones inyectadas dinámicamente -->
+                </select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="secuencial" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoSecuencial" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
           <!-- BARRA DE CONTROL Y CONTEXTO DEL PREDICTOR -->
           <div class="card-panel" style="margin-bottom:1.5rem;">
             <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
@@ -1578,23 +1604,6 @@
                     Rastrea coincidencias exactas de secuencias pasadas (desde 2 sorteos hasta la racha más larga) y predice según lo que históricamente siguió.
                   </p>
                 </div>
-              </div>
-
-              <!-- Controles de modo (Números / Base 10) y simulación / punto de análisis -->
-              <div class="panel-actions" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-                <div class="segmented-control" data-pred-modo-group="secuencial">
-                  <button type="button" class="segmented-btn active" data-pred-modo="secuencial" data-modo-val="numeros">🔢 Números</button>
-                  <button type="button" class="segmented-btn" data-pred-modo="secuencial" data-modo-val="base10">📐 Distancias Base 10</button>
-                </div>
-                <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;color:var(--text-muted);">
-                  <span>Punto de análisis:</span>
-                  <select id="selectSorteoSecuencial" class="time-select" style="min-width:210px;font-size:0.8rem;padding:0.4rem 0.6rem;">
-                    <!-- Opciones inyectadas dinámicamente -->
-                  </select>
-                </div>
-                <button id="btnResetSorteoSecuencial" class="btn-action" title="Volver al último sorteo en vivo">
-                  <span>🔴 En Vivo (Actual)</span>
-                </button>
               </div>
             </div>
 
@@ -1910,6 +1919,32 @@
              ================================================================ -->
         <div id="tab-polinomico" class="tab-pane">
 
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y MODO -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
+              <div class="segmented-control" data-pred-modo-group="polinomico">
+                <button type="button" class="segmented-btn active" data-pred-modo="polinomico" data-modo-val="numeros">🔢 Números</button>
+                <button type="button" class="segmented-btn" data-pred-modo="polinomico" data-modo-val="base10">📐 Distancias Base 10</button>
+              </div>
+              <span class="predictor-kbd-hint" title="Atajos de teclado: - sorteo anterior, + sorteo siguiente hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+            </div>
+            <div class="predictor-floating-right">
+              <label for="selectSorteoPolinomico" class="predictor-selector-label">Punto de análisis:</label>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="polinomico" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoPolinomico" class="time-select" style="min-width:210px;font-size:0.8rem;padding:0.4rem 0.6rem;">
+                  <!-- Opciones inyectadas dinámicamente -->
+                </select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="polinomico" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoPolinomico" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
           <!-- PANEL DE CONTROLES Y VENTANA -->
           <div class="card-panel" style="margin-bottom:1.5rem;">
             <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
@@ -1921,23 +1956,6 @@
                     Trata cada dígito como una serie en aumento continuo y ajusta 4 fórmulas estadísticas + F5 Híbrida (fusión bayesiana con N-gramas secuenciales de dígitos y saltos Δ).
                   </p>
                 </div>
-              </div>
-
-              <div class="panel-actions" style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
-                <div class="segmented-control" data-pred-modo-group="polinomico">
-                  <button type="button" class="segmented-btn active" data-pred-modo="polinomico" data-modo-val="numeros">🔢 Números</button>
-                  <button type="button" class="segmented-btn" data-pred-modo="polinomico" data-modo-val="base10">📐 Distancias Base 10</button>
-                </div>
-                <!-- Selector de Sorteo Base / Simulación -->
-                <div style="display:flex;align-items:center;gap:0.4rem;">
-                  <label for="selectSorteoPolinomico" style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;">Punto de análisis:</label>
-                  <select id="selectSorteoPolinomico" class="time-select" style="min-width:200px;font-size:0.8rem;padding:0.4rem 0.6rem;">
-                    <!-- Opciones inyectadas dinámicamente -->
-                  </select>
-                </div>
-                <button id="btnResetSorteoPolinomico" class="btn-action" title="Volver al último sorteo en vivo">
-                  <span>🔴 En Vivo</span>
-                </button>
               </div>
             </div>
 
@@ -2078,6 +2096,30 @@
              ================================================================ -->
         <div id="tab-adaptativo" class="tab-pane">
 
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y MODO -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
+              <div class="segmented-control" data-pred-modo-group="adaptativo">
+                <button type="button" class="segmented-btn active" data-pred-modo="adaptativo" data-modo-val="numeros">🔢 Números</button>
+                <button type="button" class="segmented-btn" data-pred-modo="adaptativo" data-modo-val="base10">📐 Distancias Base 10</button>
+              </div>
+              <span class="predictor-kbd-hint" title="Atajos de teclado: - sorteo anterior, + sorteo siguiente hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+            </div>
+            <div class="predictor-floating-right">
+              <label for="selectSorteoAdaptativo" class="predictor-selector-label">Punto de análisis:</label>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="adaptativo" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoAdaptativo" class="time-select" style="min-width:215px;font-size:0.8rem;padding:0.4rem 0.6rem;"></select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="adaptativo" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoAdaptativo" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
           <!-- BARRA DE CONTROLES -->
           <div class="card-panel" style="margin-bottom:1.5rem;">
             <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
@@ -2089,20 +2131,6 @@
                     Ensamble Bayesiano en línea (10 expertos: Secuencial N-grama, Markov Δ, Polinómico, Híbrido, Contexto del Día Sol↔Luna, Calendario, Régimen Reciente y Atraso) que aprende sorteo a sorteo sin fuga de datos.
                   </p>
                 </div>
-              </div>
-
-              <div class="panel-actions" style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
-                <div class="segmented-control" data-pred-modo-group="adaptativo">
-                  <button type="button" class="segmented-btn active" data-pred-modo="adaptativo" data-modo-val="numeros">🔢 Números</button>
-                  <button type="button" class="segmented-btn" data-pred-modo="adaptativo" data-modo-val="base10">📐 Distancias Base 10</button>
-                </div>
-                <div style="display:flex;align-items:center;gap:0.4rem;">
-                  <label for="selectSorteoAdaptativo" style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;">Punto de análisis:</label>
-                  <select id="selectSorteoAdaptativo" class="time-select" style="min-width:210px;font-size:0.8rem;padding:0.4rem 0.6rem;"></select>
-                </div>
-                <button id="btnResetSorteoAdaptativo" class="btn-action" title="Volver al último sorteo en vivo">
-                  <span>🔴 En Vivo</span>
-                </button>
               </div>
             </div>
 
@@ -2877,7 +2905,7 @@
   <script src="js/adaptive.js?v=20261205"></script>
   <script src="js/quant.js?v=20261205"></script>
   <script src="js/share_card.js?v=20261205"></script>
-  <script src="js/app.js?v=20261205"></script>
+  <script src="js/app.js?v=20261205b"></script>
 </body>
 </html>
 

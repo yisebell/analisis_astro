@@ -207,11 +207,13 @@
     cacheDom();
     initTheme();
     initSidebarCollapse();
+    syncTopHeaderHeight();
     bindEvents();
     if (window.AstroAuth && typeof window.AstroAuth.ensureAuthenticated === 'function') {
       await window.AstroAuth.ensureAuthenticated();
     }
     await cargarDatos();
+    syncTopHeaderHeight();
   }
 
   function apiFetch(url, options = {}) {
@@ -271,15 +273,39 @@
     if (btnDesktopSidebarToggle) btnDesktopSidebarToggle.addEventListener('click', toggleDesktopSidebar);
     if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-    // Atajo de teclado Ctrl+B para contraer/expandir menú lateral
+    // Atajo de teclado Ctrl+B para contraer/expandir menú lateral + atajos globales (+/-/L/S/C)
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         e.preventDefault();
         toggleDesktopSidebar();
+        return;
       }
+
+      handleGlobalPredictorShortcuts(e);
     });
+
+    // Botones +/- del selector flotante de sorteos en predictores
+    document.querySelectorAll('[data-step-draw]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pred = btn.getAttribute('data-step-draw');
+        const dir = btn.getAttribute('data-step-dir');
+        if (pred && (dir === 'prev' || dir === 'next')) {
+          stepSorteoPredictor(pred, dir === 'next' ? -1 : 1);
+        }
+      });
+    });
+
+    // Mantener altura exacta del header superior para las barras flotantes sticky
+    window.addEventListener('resize', syncTopHeaderHeight);
+    if (typeof ResizeObserver === 'function') {
+      const hdr = document.querySelector('header.top-header');
+      if (hdr) {
+        const ro = new ResizeObserver(syncTopHeaderHeight);
+        ro.observe(hdr);
+      }
+    }
 
     // Click-to-drilldown en cualquier número (.number-pill)
     setupNumberPillDrilldown();
@@ -400,6 +426,117 @@
     if (!sb) return;
     const next = !sb.classList.contains('collapsed');
     applySidebarCollapsed(next, true);
+  }
+
+  function syncTopHeaderHeight() {
+    const hdr = document.querySelector('header.top-header');
+    if (hdr && hdr.offsetHeight > 0) {
+      document.documentElement.style.setProperty('--top-header-h', `${hdr.offsetHeight + 6}px`);
+    }
+  }
+
+  function isModalOrInputFocused(e) {
+    const t = e && e.target;
+    if (t) {
+      const tag = (t.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable) {
+        return true;
+      }
+    }
+    const overlays = ['authOverlay', 'modalGuardarJugada', 'modalGuardarLote'];
+    for (let i = 0; i < overlays.length; i++) {
+      const el = document.getElementById(overlays[i]);
+      if (el && el.style && el.style.display && el.style.display !== 'none') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function stepSorteoPredictor(predKey, deltaIdx) {
+    // deltaIdx: +1 retrocede al sorteo anterior (T-1, T-2...), -1 avanza hacia el actual (0 = En Vivo)
+    const sorteos = obtenerSorteosFiltrados();
+    if (!sorteos || sorteos.length < 2) return;
+
+    let maxIdx = Math.min(99, sorteos.length - 5);
+    let selectId = '';
+    if (predKey === 'secuencial') {
+      selectId = 'selectSorteoSecuencial';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - 6));
+    } else if (predKey === 'polinomico') {
+      selectId = 'selectSorteoPolinomico';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - (state.polinomico.windowSize || 5) - 1));
+    } else if (predKey === 'adaptativo') {
+      selectId = 'selectSorteoAdaptativo';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - 60));
+    } else {
+      return;
+    }
+
+    const sel = document.getElementById(selectId);
+    if (sel && sel.options && sel.options.length > 0) {
+      maxIdx = Math.min(maxIdx, sel.options.length - 1);
+    }
+
+    const cur = state[predKey].targetIdx || 0;
+    const next = Math.max(0, Math.min(maxIdx, cur + deltaIdx));
+    if (next === cur) {
+      if (cur === 0 && deltaIdx < 0) {
+        mostrarToast('Ya estás en el sorteo más actual (En Vivo).', 'info');
+      }
+      return;
+    }
+
+    state[predKey].targetIdx = next;
+    if (sel) sel.value = String(next);
+
+    if (predKey === 'secuencial') {
+      delete state.calculos.secuencial;
+      delete state.calculos.top8Convergencia;
+      delete state.calculos.secuencialFusionB10;
+    } else if (predKey === 'polinomico') {
+      delete state.calculos.polinomico;
+    } else if (predKey === 'adaptativo') {
+      delete state.calculos.adaptativo;
+    }
+    renderTabActual();
+  }
+
+  function handleGlobalPredictorShortcuts(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isModalOrInputFocused(e)) return;
+
+    const key = e.key || '';
+    const code = e.code || '';
+
+    // Teclas + y - para avanzar/retroceder sorteos en predictores con selector de punto de análisis
+    if (key === '+' || code === 'NumpadAdd') {
+      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo') {
+        e.preventDefault();
+        stepSorteoPredictor(state.tab, -1); // Avanzar hacia el resultado más actual (targetIdx -> 0)
+      }
+      return;
+    }
+
+    if (key === '-' || code === 'NumpadSubtract') {
+      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo') {
+        e.preventDefault();
+        stepSorteoPredictor(state.tab, +1); // Retroceder 1 sorteo hacia atrás (T-1, T-2...)
+      }
+      return;
+    }
+
+    // Teclas L, S, C para cambiar de lotería desde cualquier vista
+    const lower = key.toLowerCase();
+    if (lower === 'l' || lower === 's' || lower === 'c') {
+      const targetLot = lower === 'l' ? 'luna' : (lower === 's' ? 'sol' : 'combinados');
+      if (state.loteria !== targetLot) {
+        e.preventDefault();
+        setLoteria(targetLot);
+        const lbl = targetLot === 'luna' ? '🌙 Astro Luna' : (targetLot === 'sol' ? '☀️ Astro Sol' : '⚡ Combinado');
+        mostrarToast(`Lotería cambiada a ${lbl}`, 'info');
+      }
+    }
   }
 
   function toggleMobileSidebar() {
@@ -3842,7 +3979,7 @@
     // 1. Selector de Sorteos para simulación / backtesting (cacheado por lotería + ventana)
     const select = document.getElementById('selectSorteoSecuencial');
     if (select) {
-      const cantOpciones = Math.min(30, sorteos.length);
+      const cantOpciones = Math.min(100, Math.max(1, sorteos.length - 5));
       const cacheKey = `${state.loteria}-${state.timeWindow}-${cantOpciones}-${sorteos[0].f}-${sorteos[0].n}`;
       if (select.dataset.cacheKey !== cacheKey) {
         select.innerHTML = '';
@@ -4539,7 +4676,7 @@
     // 1. Poblar selector de punto de análisis (últimos 50 sorteos)
     const selectSorteo = document.getElementById('selectSorteoPolinomico');
     if (selectSorteo) {
-      const maxOpts = Math.min(50, Math.max(1, sorteos.length - poly.windowSize));
+      const maxOpts = Math.min(100, Math.max(1, sorteos.length - poly.windowSize));
       const desiredKey = `${state.loteria}-${state.timeWindow}-${maxOpts}`;
       if (selectSorteo.dataset.cacheKey !== desiredKey) {
         let optsHtml = '';
@@ -4858,7 +4995,7 @@
     // 1. Selector de sorteo base / simulación (últimos 50)
     const selectEl = document.getElementById('selectSorteoAdaptativo');
     if (selectEl) {
-      const maxOpts = Math.min(50, Math.max(1, sorteos.length - 60));
+      const maxOpts = Math.min(100, Math.max(1, sorteos.length - 60));
       const desiredKey = `adp-${state.loteria}-${state.timeWindow}-${maxOpts}`;
       if (selectEl.dataset.cacheKey !== desiredKey) {
         let html = '';

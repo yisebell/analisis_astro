@@ -78,7 +78,7 @@ body {
   color: var(--text-main);
   min-height: 100vh;
   display: flex;
-  overflow-x: hidden;
+  overflow-x: clip;
   background-image: 
     radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
     radial-gradient(circle at 85% 85%, rgba(6, 182, 212, 0.05) 0%, transparent 40%);
@@ -3660,4 +3660,96 @@ th.sortable-th.active-sort .sort-icon {
 
 [data-theme="light"] .db10-pred-sub-inline {
   color: #b45309;
+}
+
+/* ==============================================================================
+   BARRA FLOTANTE SUPERIOR DEL SELECTOR DE SORTEOS EN PREDICTORES
+   ============================================================================== */
+
+.predictor-floating-bar {
+  position: sticky;
+  top: var(--top-header-h, 70px);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: 1.15rem;
+  border-radius: var(--radius-md);
+  background: rgba(15, 22, 38, 0.92);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  box-shadow: 0 10px 28px -8px rgba(2, 6, 23, 0.65);
+}
+
+[data-theme="light"] .predictor-floating-bar {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(79, 70, 229, 0.28);
+  box-shadow: 0 8px 22px -8px rgba(15, 23, 42, 0.16);
+}
+
+.predictor-floating-left,
+.predictor-floating-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.predictor-selector-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.draw-stepper-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.draw-step-btn {
+  padding: 0.36rem 0.65rem !important;
+  font-family: var(--font-mono);
+  font-size: 0.95rem !important;
+  font-weight: 800 !important;
+  line-height: 1.1;
+  min-width: 32px;
+  justify-content: center;
+}
+
+.predictor-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.predictor-kbd-hint kbd {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.06rem 0.32rem;
+  border-radius: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-hover);
+  color: var(--text-main);
+}
+
+@media (max-width: 720px) {
+  .predictor-kbd-hint {
+    display: none;
+  }
+  .predictor-floating-bar {
+    padding: 0.55rem 0.75rem;
+  }
 }
