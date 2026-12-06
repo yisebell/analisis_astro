@@ -80,6 +80,10 @@
       horizonte: 7,
       pesosPos: 0
     },
+    mixto: {
+      targetIdx: 0,
+      signoModo: '8x_top' // '8x_top' | '2x4_estrella'
+    },
     quant: {
       modo: 'numeros', // 'numeros' | 'base10'
       evalWindow: 300,
@@ -469,6 +473,9 @@
     } else if (predKey === 'adaptativo') {
       selectId = 'selectSorteoAdaptativo';
       maxIdx = Math.max(0, Math.min(99, sorteos.length - 60));
+    } else if (predKey === 'mixto') {
+      selectId = 'selectSorteoMixto';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - 30));
     } else {
       return;
     }
@@ -498,6 +505,8 @@
       delete state.calculos.polinomico;
     } else if (predKey === 'adaptativo') {
       delete state.calculos.adaptativo;
+    } else if (predKey === 'mixto') {
+      delete state.calculos.mixto;
     }
     renderTabActual();
   }
@@ -511,7 +520,7 @@
 
     // Teclas + y - para avanzar/retroceder sorteos en predictores con selector de punto de análisis
     if (key === '+' || code === 'NumpadAdd') {
-      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo') {
+      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo' || state.tab === 'mixto') {
         e.preventDefault();
         stepSorteoPredictor(state.tab, -1); // Avanzar hacia el resultado más actual (targetIdx -> 0)
       }
@@ -519,7 +528,7 @@
     }
 
     if (key === '-' || code === 'NumpadSubtract') {
-      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo') {
+      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo' || state.tab === 'mixto') {
         e.preventDefault();
         stepSorteoPredictor(state.tab, +1); // Retroceder 1 sorteo hacia atrás (T-1, T-2...)
       }
@@ -1257,6 +1266,59 @@
       });
     }
 
+    // Predictor Mixto de Alta Probabilidad
+    const selectSorteoMixto = document.getElementById('selectSorteoMixto');
+    if (selectSorteoMixto) {
+      selectSorteoMixto.addEventListener('change', (e) => {
+        state.mixto.targetIdx = parseInt(e.target.value, 10) || 0;
+        delete state.calculos.mixto;
+        renderTabActual();
+      });
+    }
+
+    const btnResetSorteoMixto = document.getElementById('btnResetSorteoMixto');
+    if (btnResetSorteoMixto) {
+      btnResetSorteoMixto.addEventListener('click', () => {
+        state.mixto.targetIdx = 0;
+        if (selectSorteoMixto) selectSorteoMixto.value = '0';
+        delete state.calculos.mixto;
+        renderTabActual();
+        mostrarToast('Regresando al sorteo actual en vivo (Predictor Mixto)', 'info');
+      });
+    }
+
+    document.querySelectorAll('[data-mixto-sigmodo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-mixto-sigmodo') === '2x4_estrella' ? '2x4_estrella' : '8x_top';
+        state.mixto.signoModo = val;
+        document.querySelectorAll('[data-mixto-sigmodo]').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-mixto-sigmodo') === val);
+        });
+        if (state.calculos.mixto) {
+          state.calculos.mixto.signoModo = val;
+          state.calculos.mixto.bloque3 = val === '2x4_estrella'
+            ? state.calculos.mixto.bloque3_2x4
+            : state.calculos.mixto.bloque3_8x;
+          // Recalcular backtest del bloque 3 si está en simulación
+          if (state.calculos.mixto.targetIdx > 0) {
+            delete state.calculos.mixto;
+            renderTabActual();
+            return;
+          }
+        }
+        renderMixto();
+      });
+    });
+
+    const btnExpMixB1 = document.getElementById('btnExportMixtoB1Txt');
+    if (btnExpMixB1) btnExpMixB1.addEventListener('click', () => exportarMixtoTxt('b1'));
+    const btnExpMixB2 = document.getElementById('btnExportMixtoB2Txt');
+    if (btnExpMixB2) btnExpMixB2.addEventListener('click', () => exportarMixtoTxt('b2'));
+    const btnExpMixB3 = document.getElementById('btnExportMixtoB3Txt');
+    if (btnExpMixB3) btnExpMixB3.addEventListener('click', () => exportarMixtoTxt('b3'));
+    const btnExpMixAll = document.getElementById('btnExportMixtoAllTxt');
+    if (btnExpMixAll) btnExpMixAll.addEventListener('click', () => exportarMixtoTxt('b12'));
+
     // Análisis de Resultados & Umbrales (Números y Distancias Base 10)
     const btnsResModo = document.querySelectorAll('[data-res-modo]');
     btnsResModo.forEach(btn => {
@@ -1642,6 +1704,7 @@
       secuencial: ['Predictor Secuencial', 'Análisis de patrones hacia atrás (N-gramas) y predicción según repeticiones históricas'],
       polinomico: ['Predictor Polinómico + Híbrido Secuencial', 'Modelado de dígitos en aumento modular (Base 10) con 4 fórmulas polinómicas + F5 Híbrida Secuencial'],
       adaptativo: ['Predictor Adaptativo & Módulo Semanal', 'Ensamble bayesiano día a día (10 expertos + contexto Sol↔Luna) y proyecciones por rango de días'],
+      mixto: ['Predictor Mixto de Alta Probabilidad', 'Fusión multi-motor (Normal × Base 10) basada en auditoría completa: 2 bloques sin signo (16/16 cobertura) + 1 bloque con signo'],
       quant: ['Laboratorio Cuantitativo & ML', 'Auditoría forense (χ², FDR, CUSUM), Arena Walk-Forward de 6 modelos y Cartera Óptima 2C/3C'],
       jugadas: ['Mis Jugadas & Comparador de Aciertos', 'Registros guardados por usuario, verificación contra resultados reales y exportación TXT en bloques de 4 (máx. 5 bloques/archivo)']
     };
@@ -1865,6 +1928,19 @@
         });
       }
     }
+    if (tabId === 'mixto' && !state.calculos.mixto) {
+      if (window.AstroMixto && typeof window.AstroMixto.compute === 'function') {
+        const otra = state.data
+          ? (state.loteria === 'luna' ? state.data.sol : (state.loteria === 'sol' ? state.data.luna : null))
+          : null;
+        state.calculos.mixto = window.AstroMixto.compute(sorteos, {
+          targetIdx: state.mixto.targetIdx || 0,
+          loteria: state.loteria,
+          otra: otra,
+          signoModo: state.mixto.signoModo || '8x_top'
+        });
+      }
+    }
   }
 
   function renderTabActual() {
@@ -1884,6 +1960,7 @@
       case 'secuencial': renderSecuencial(); break;
       case 'polinomico': renderPolinomico(); break;
       case 'adaptativo': renderAdaptativo(); break;
+      case 'mixto': renderMixto(); break;
       case 'quant': cargarYRenderizarQuant(false); break;
       case 'jugadas': cargarYRenderizarJugadas(); break;
     }
@@ -5389,6 +5466,304 @@
   }
 
   // ============================================================================
+  // 10B3. PREDICTOR MIXTO DE ALTA PROBABILIDAD (NORMAL × BASE 10)
+  // ============================================================================
+  function renderMixto() {
+    const sorteos = obtenerSorteosFiltrados();
+    const mix = state.calculos.mixto;
+    if (!mix || !sorteos.length) return;
+
+    // 1. Selector de punto de análisis (últimos 100 sorteos)
+    const selectEl = document.getElementById('selectSorteoMixto');
+    if (selectEl) {
+      const maxOpts = Math.min(100, Math.max(1, sorteos.length - 30));
+      const desiredKey = `mixto-${state.loteria}-${state.timeWindow}-${maxOpts}-${sorteos[0].f}-${sorteos[0].n}`;
+      if (selectEl.dataset.cacheKey !== desiredKey) {
+        let html = '';
+        for (let i = 0; i < maxOpts; i++) {
+          const s = sorteos[i];
+          const sigTxt = s.s ? `${getSignoUnicode(s.s)} ${s.s}` : '';
+          const label = i === 0
+            ? `🔴 En Vivo: ${s.f} (#${s.n} ${sigTxt})`
+            : `T-${i}: ${s.f} (#${s.n} ${sigTxt})`;
+          html += `<option value="${i}">${label}</option>`;
+        }
+        selectEl.innerHTML = html;
+        selectEl.dataset.cacheKey = desiredKey;
+      }
+      selectEl.value = String(mix.targetIdx);
+    }
+
+    // 2. Badges de contexto y KPIs de cobertura
+    const ctxEl = document.getElementById('mixtoContextBadges');
+    if (ctxEl) {
+      const modoHtml = mix.targetIdx === 0
+        ? '<span class="badge badge-info" style="font-size:0.74rem;">Modo: En Vivo</span>'
+        : `<span class="badge badge-warning" style="font-size:0.74rem;">Simulación · Base #${mix.baseSorteo.n} (${mix.baseSorteo.f})</span>`;
+      const baseHtml = `<span class="badge" style="font-size:0.74rem;">Valor Base: <strong>#${mix.baseSorteo.n}</strong></span>`;
+      const crossHtml = mix.crossContext
+        ? `<span class="badge badge-primary" style="font-size:0.74rem;">Ref. ${mix.crossContext.loteria}: #${mix.crossContext.numero} ${mix.crossContext.signo}</span>`
+        : '';
+      const msHtml = `<span class="badge" style="font-size:0.72rem;opacity:0.85;">${mix.ms} ms</span>`;
+      ctxEl.innerHTML = modoHtml + baseHtml + crossHtml + msHtml;
+    }
+
+    const kpisEl = document.getElementById('mixtoKpisGrid');
+    if (kpisEl && mix.cobertura) {
+      const c = mix.cobertura;
+      const topSig = mix.signos && mix.signos.top4 && mix.signos.top4[0];
+      kpisEl.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Cobertura Bloques 1+2</span><span class="kpi-icon">🛡️</span></div>
+          <div class="kpi-value" style="color:var(--accent-amber);">${c.total_2c_unicas} / 16</div>
+          <div class="kpi-sub">Terminales 2C únicos (3C únicos: <strong>${c.total_3c_unicas}/16</strong> · cero solapamiento)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Prob. Acierto 2C (B1+B2)</span><span class="kpi-icon">🎯</span></div>
+          <div class="kpi-value" style="color:var(--accent-cyan);">${c.cob2_total_pct}%</div>
+          <div class="kpi-sub">Bloque 1: <strong>${c.cob2_b1_pct}%</strong> · Bloque 2: <strong>${c.cob2_b2_pct}%</strong></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Prob. Acierto 3C (B1+B2)</span><span class="kpi-icon">🚀</span></div>
+          <div class="kpi-value" style="color:var(--accent-emerald);">${c.cob3_total_pct}%</div>
+          <div class="kpi-sub">Más del doble que un bloque clásico repetido</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-header"><span class="kpi-title">Signo Estrella (Motor Empírico)</span><span class="kpi-icon">♈</span></div>
+          <div class="kpi-value" style="font-size:1.35rem;">${topSig ? renderSignoWithIcon(topSig.signo, 20) : '--'}</div>
+          <div class="kpi-sub">${topSig ? `${topSig.pct}% (${topSig.lift}×) · Top 4 cubren ${c.cob_signo_top4_pct}%` : ''}</div>
+        </div>
+      `;
+    }
+
+    // 3. Panel de Backtesting (solo en simulación histórica)
+    const btPanel = document.getElementById('mixtoBacktestPanel');
+    const bt = mix.backtest;
+    if (btPanel) {
+      if (bt) {
+        btPanel.style.display = 'block';
+        const b1 = bt.bloque1;
+        const b2 = bt.bloque2;
+        const b3 = bt.bloque3;
+        const tot2 = b1.hits2C + b2.hits2C;
+        const tot3 = b1.hits3C + b2.hits3C;
+        const tot4 = b1.hits4C + b2.hits4C;
+        btPanel.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+            <div>
+              <div style="font-size:0.74rem;font-weight:700;color:var(--accent-emerald);text-transform:uppercase;">
+                🎯 Verificación Real Sin Fuga (Backtest Predictor Mixto)
+              </div>
+              <div style="font-size:0.95rem;font-weight:800;margin-top:0.2rem;">
+                Sorteo Real Siguiente (${formatearFechaHumana(bt.real.f)}):
+                <span class="col-mono" style="color:#38bdf8;font-size:1.15rem;margin:0 0.35rem;">#${bt.real.n}</span>
+                <span>${renderSignoWithIcon(bt.real.s, 14)}</span>
+                <span style="font-size:0.78rem;color:var(--text-muted);font-weight:500;margin-left:0.35rem;">(DB10 real: ${bt.real.db10})</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <span class="badge ${tot4 ? 'badge-success' : 'badge-info'}">B1+B2 4C: ${tot4 ? '¡PLENO!' : '0'}</span>
+              <span class="badge ${tot3 ? 'badge-success' : 'badge-info'}">B1+B2 3C: ${tot3 ? `✓ (${tot3})` : '0'}</span>
+              <span class="badge ${tot2 ? 'badge-success' : 'badge-warning'}">B1+B2 2C: ${tot2 ? `✓ (${tot2})` : '0'}</span>
+              <span class="badge ${bt.signoEnTop4 ? 'badge-success' : 'badge-info'}">Signo Top 4: ${bt.signoEnTop1 ? '★ #1 EXACTO!' : (bt.signoEnTop4 ? '✓ Sí' : 'No')}</span>
+              <span class="badge ${b3.hits2CSig ? 'badge-success' : 'badge-info'}">B3 Directo (2C+Sig): ${b3.hits2CSig ? `🏆 ✓ (${b3.hits2CSig})` : '0'}</span>
+            </div>
+          </div>
+        `;
+      } else {
+        btPanel.style.display = 'none';
+      }
+    }
+
+    // Helper para renderizar tarjetas de Bloque 1 y Bloque 2 (sin signo · TODOS)
+    const renderSinSignoGrid = (gridId, items, btBlock, accentColor, rankPrefix, origenPrefix) => {
+      const grid = document.getElementById(gridId);
+      if (!grid) return;
+      const numReal = bt ? bt.real.n : '';
+      grid.innerHTML = items.map((it, idx) => {
+        const ev = btBlock ? btBlock.evals[idx] : null;
+        const isHit = Boolean(ev && (ev.m4 || ev.m3 || ev.m2));
+        const numHtml = ev
+          ? it.numero.split('').map((ch, p) => (
+              ch === numReal[p]
+                ? `<span class="convergencia-digit-hit" title="Dígito acertado D${p + 1}">${ch}</span>`
+                : ch
+            )).join('')
+          : it.numero;
+
+        const btStrip = ev ? `
+          <div class="convergencia-bt-strip ${isHit ? 'is-hit' : ''}">
+            <span>Real: <strong>${numReal}</strong></span>
+            <div style="display:flex;gap:0.3rem;align-items:center;">
+              ${ev.m4 ? '<span class="badge badge-success" style="font-size:0.68rem;">¡PLENO 4C!</span>' : ''}
+              ${!ev.m4 && ev.m3 ? '<span class="badge badge-success" style="font-size:0.68rem;">3C ✓</span>' : ''}
+              ${!ev.m4 && !ev.m3 && ev.m2 ? '<span class="badge badge-success" style="font-size:0.68rem;">2C ✓</span>' : ''}
+              <span class="badge ${ev.digs >= 2 ? 'badge-success' : 'badge-warning'}" style="font-size:0.68rem;">${ev.digs}/4 díg.</span>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <div class="convergencia-card ${idx === 0 ? 'is-top1' : ''} ${isHit ? 'is-bt-hit' : ''}" style="border-color:${idx === 0 ? accentColor : 'var(--border-subtle)'};">
+            <div class="convergencia-header">
+              <span class="convergencia-rank-badge" style="background:${accentColor}22;color:${accentColor};">#${it.rank} ${rankPrefix}</span>
+              <span class="badge badge-primary" style="font-size:0.7rem;">TODOS</span>
+            </div>
+
+            <div class="convergencia-number-row">
+              <div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="TODOS" data-save-origen="${origenPrefix} (#${it.rank})" title="Clic para guardar #${it.numero} (TODOS) en Mis Jugadas">${numHtml}</div>
+                ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
+              </div>
+              <div class="convergencia-score-tag" style="color:${accentColor};">${it.score}%</div>
+            </div>
+
+            ${btStrip}
+
+            <div style="font-size:0.71rem;font-weight:700;color:var(--text-main);opacity:0.92;">
+              ${it.origenResumen}
+            </div>
+
+            <div class="convergencia-tags-row">
+              <span class="convergencia-pill highlight">2C *${it.t2}: <strong>${it.prob2cPct}%</strong></span>
+              <span class="convergencia-pill">D1-D4: <strong>${it.r14Pct}%</strong></span>
+              <span class="convergencia-pill">Coh: <strong>${it.cohesion}x</strong></span>
+              <span class="convergencia-pill">Votos: <strong>${it.votosTotal}</strong> (${it.votosNormal}N/${it.votosB10}B10)</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    renderSinSignoGrid('mixtoBloque1Grid', mix.bloque1, bt ? bt.bloque1 : null, '#f59e0b', 'CONSENSO', 'Mixto Bloque 1');
+    renderSinSignoGrid('mixtoBloque2Grid', mix.bloque2, bt ? bt.bloque2 : null, '#38bdf8', 'EXPANSIÓN B10', 'Mixto Bloque 2');
+
+    // 4. Bloque 3: Tira de Top 4 Signos + 8 boletos con Signo
+    const sigStrip = document.getElementById('mixtoSignosStrip');
+    if (sigStrip && mix.signos && mix.signos.top4) {
+      sigStrip.innerHTML = mix.signos.top4.map((s, idx) => `
+        <div style="display:inline-flex;align-items:center;gap:0.45rem;padding:0.35rem 0.75rem;border-radius:999px;background:${idx === 0 ? 'rgba(168,85,247,0.2)' : 'var(--bg-input)'};border:1px solid ${idx === 0 ? 'rgba(168,85,247,0.55)' : 'var(--border-subtle)'};font-size:0.78rem;">
+          <span class="badge ${idx === 0 ? 'badge-warning' : 'badge-primary'}" style="font-size:0.66rem;">Top #${idx + 1}</span>
+          <strong>${renderSignoWithIcon(s.signo, 15)}</strong>
+          <span class="col-mono" style="color:var(--accent-emerald);font-weight:800;">${s.pct}%</span>
+          <span style="font-size:0.7rem;color:var(--text-muted);">(${s.razon})</span>
+        </div>
+      `).join('');
+    }
+
+    const gridB3 = document.getElementById('mixtoBloque3Grid');
+    if (gridB3) {
+      const numReal = bt ? bt.real.n : '';
+      const btB3 = bt ? bt.bloque3 : null;
+      gridB3.innerHTML = mix.bloque3.map((it, idx) => {
+        const ev = btB3 ? btB3.evals[idx] : null;
+        const isHit = Boolean(ev && (ev.hit4Sign || ev.hit3Sign || ev.hit2Sign || ev.m3 || ev.m4));
+        const numHtml = ev
+          ? it.numero.split('').map((ch, p) => (
+              ch === numReal[p]
+                ? `<span class="convergencia-digit-hit" title="Dígito acertado D${p + 1}">${ch}</span>`
+                : ch
+            )).join('')
+          : it.numero;
+
+        const btStrip = ev ? `
+          <div class="convergencia-bt-strip ${isHit ? 'is-hit' : ''}">
+            <span>Real: <strong>${numReal}</strong></span>
+            <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+              ${ev.hit4Sign ? '<span class="badge badge-success" style="font-size:0.68rem;">🏆 ¡4C+SIGNO!</span>' : ''}
+              ${!ev.hit4Sign && ev.hit3Sign ? '<span class="badge badge-success" style="font-size:0.68rem;">🏆 3C+Sig ✓</span>' : ''}
+              ${!ev.hit4Sign && !ev.hit3Sign && ev.hit2Sign ? '<span class="badge badge-success" style="font-size:0.68rem;">🏆 2C+Sig ✓</span>' : ''}
+              ${!ev.hit2Sign && ev.m2 ? '<span class="badge badge-info" style="font-size:0.68rem;">2C ✓</span>' : ''}
+              ${ev.mSig ? '<span class="badge badge-success" style="font-size:0.68rem;">Signo ✓</span>' : ''}
+              <span class="badge ${ev.digs >= 2 ? 'badge-success' : 'badge-warning'}" style="font-size:0.68rem;">${ev.digs}/4</span>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <div class="convergencia-card ${idx === 0 ? 'is-top1' : ''} ${isHit ? 'is-bt-hit' : ''}" style="border-color:${idx < 2 ? 'rgba(168, 85, 247, 0.65)' : 'rgba(168, 85, 247, 0.28)'};">
+            <div class="convergencia-header">
+              <span class="convergencia-rank-badge" style="background:rgba(168, 85, 247, 0.22);color:#e9d5ff;">#${it.rank} DIRECTO</span>
+              <span class="sign-badge" style="font-size:0.78rem;padding:0.18rem 0.58rem;font-weight:800;border-color:rgba(168,85,247,0.5);">
+                ${renderSignoWithIcon(it.signo, 15)}
+              </span>
+            </div>
+
+            <div class="convergencia-number-row">
+              <div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="${it.signo}" data-save-origen="Mixto Bloque 3 Directo (#${it.rank})" title="Clic para guardar #${it.numero} (${it.signo}) en Mis Jugadas">${numHtml}</div>
+                ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
+              </div>
+              <div class="convergencia-score-tag" style="color:#c084fc;">${it.score}%</div>
+            </div>
+
+            ${btStrip}
+
+            <div style="font-size:0.71rem;font-weight:700;color:var(--text-main);opacity:0.92;">
+              ${it.origenResumen}
+            </div>
+
+            <div class="convergencia-tags-row">
+              <span class="convergencia-pill highlight">Signo: <strong>${it.signoPct}%</strong> (${it.signoLift}×)</span>
+              <span class="convergencia-pill">2C *${it.t2}: <strong>${it.prob2cPct}%</strong></span>
+              <span class="convergencia-pill">${it.signoRazon}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 5. Tabla de Radiografía Empírica de Fortalezas
+    const tbodyHall = document.getElementById('tbodyMixtoHallazgos');
+    if (tbodyHall && Array.isArray(mix.hallazgos)) {
+      tbodyHall.innerHTML = mix.hallazgos.map(h => `
+        <tr>
+          <td><strong>${h.motor}</strong></td>
+          <td><span class="badge badge-primary" style="font-size:0.71rem;">${h.fortaleza}</span></td>
+          <td class="col-mono" style="font-size:0.75rem;color:var(--accent-emerald);">${h.metrica}</td>
+          <td style="font-size:0.76rem;color:var(--text-muted);">${h.rol}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  function exportarMixtoTxt(cual) {
+    const mix = state.calculos && state.calculos.mixto;
+    if (!mix) {
+      mostrarToast('Abre primero la pestaña Predictor Mixto para calcular las predicciones.', 'info');
+      return;
+    }
+    const formatBloques4 = (arr, usarSigno) => {
+      const lines = arr.map(it => `${it.numero} 1000 ${usarSigno ? signoParaTxt(it.signo) : 'TODOS'}`);
+      const chunks = [];
+      for (let i = 0; i < lines.length; i += 4) chunks.push(lines.slice(i, i + 4).join('\n'));
+      return chunks.join('\n\n') + '\n';
+    };
+
+    let contenido = '';
+    let nombreBase = '';
+    if (cual === 'b1') {
+      contenido = formatBloques4(mix.bloque1, false);
+      nombreBase = `mixto_bloque1_todos_${state.loteria}_${fechaHoyLocalISO()}.txt`;
+    } else if (cual === 'b2') {
+      contenido = formatBloques4(mix.bloque2, false);
+      nombreBase = `mixto_bloque2_b10_todos_${state.loteria}_${fechaHoyLocalISO()}.txt`;
+    } else if (cual === 'b3') {
+      contenido = formatBloques4(mix.bloque3, true);
+      nombreBase = `mixto_bloque3_signos_${state.loteria}_${fechaHoyLocalISO()}.txt`;
+    } else {
+      contenido = formatBloques4(mix.bloque1.concat(mix.bloque2), false);
+      nombreBase = `mixto_bloques1y2_16todos_${state.loteria}_${fechaHoyLocalISO()}.txt`;
+    }
+
+    const nombre = descargarArchivoTexto(nombreBase, contenido);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(contenido).catch(() => {});
+    }
+    mostrarToast(`Archivo TXT descargado (${nombre}) y copiado al portapapeles`, 'success');
+  }
+
+  // ============================================================================
   // 10C. LABORATORIO CUANTITATIVO (ML + FORENSE + CARTERA ÓPTIMA)
   // ============================================================================
   async function cargarYRenderizarQuant(force = false) {
@@ -7160,6 +7535,52 @@
         })
       };
     }
+    if (tipoBloque === 'mixto_b1' || tipoBloque === 'mixto_b2' || tipoBloque === 'mixto_b3' || tipoBloque === 'mixto_b12') {
+      const mix = state.calculos && state.calculos.mixto;
+      if (!mix) return null;
+      if (tipoBloque === 'mixto_b1') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 1 (8 Sin Signo · Consenso Máximo)',
+          origen: 'Predictor Mixto (Bloque 1)',
+          loteria: lotDef,
+          usarFechasPropias: false,
+          signoDefecto: 'TODOS',
+          valorDefecto: 1000,
+          items: mix.bloque1.map(it => ({ numero: it.numero, signo: 'TODOS', fecha: hoy, tag: `Δ${it.db10}` }))
+        };
+      }
+      if (tipoBloque === 'mixto_b2') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 2 (8 Sin Signo · Expansión Base 10)',
+          origen: 'Predictor Mixto (Bloque 2)',
+          loteria: lotDef,
+          usarFechasPropias: false,
+          signoDefecto: 'TODOS',
+          valorDefecto: 1000,
+          items: mix.bloque2.map(it => ({ numero: it.numero, signo: 'TODOS', fecha: hoy, tag: `Δ${it.db10}` }))
+        };
+      }
+      if (tipoBloque === 'mixto_b12') {
+        return {
+          titulo: 'Predictor Mixto — Bloques 1 + 2 (16 Sin Signo · Cobertura 16/16)',
+          origen: 'Predictor Mixto (Bloques 1+2)',
+          loteria: lotDef,
+          usarFechasPropias: false,
+          signoDefecto: 'TODOS',
+          valorDefecto: 1000,
+          items: mix.bloque1.concat(mix.bloque2).map(it => ({ numero: it.numero, signo: 'TODOS', fecha: hoy, tag: `Δ${it.db10}` }))
+        };
+      }
+      return {
+        titulo: 'Predictor Mixto — Bloque 3 (8 Con Signo · Directo)',
+        origen: 'Predictor Mixto (Bloque 3 Directo)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'SUGERIDO',
+        valorDefecto: 1000,
+        items: mix.bloque3.map(it => ({ numero: it.numero, signo: it.signo || 'TODOS', fecha: hoy, tag: `${it.signo}·Δ${it.db10}` }))
+      };
+    }
     return null;
   }
 
@@ -7795,6 +8216,70 @@
           };
         }),
         filename: `${state.loteria}_bloque_elite_oro_ml${esB10 ? '_b10' : ''}_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'mixto_b1' || tipoBloque === 'mixto_b2' || tipoBloque === 'mixto_b3') {
+      const mix = state.calculos && state.calculos.mixto;
+      if (!mix) return null;
+      const baseMixStr = `Base: #${mix.baseSorteo.n} ${mix.baseSorteo.s || ''} (${formatearFechaHumana(mix.baseSorteo.f)}) · Cobertura 2C B1+B2: ${mix.cobertura.cob2_total_pct}%`;
+      if (tipoBloque === 'mixto_b1') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 1 (8 Sin Signo · TODOS)',
+          subtitulo: 'Consenso Máximo Multi-Motor (Normal × Base 10) · 8/8 Terminales 2C y 3C Únicos',
+          loteriaLabel: lotLabel,
+          badgeDerecho: 'Bloque 1 · TODOS',
+          baseInfo: baseMixStr,
+          items: mix.bloque1.map((it, idx) => ({
+            rankLabel: `#${it.rank} CONSENSO`,
+            numero: it.numero,
+            signo: 'TODOS',
+            score: `${it.score}%`,
+            meta: `DB10: ${it.db10}`,
+            sub: `DB10: ${it.db10} · 2C *${it.t2} (${it.prob2cPct}%) · ${it.origenResumen.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')}`,
+            color: idx === 0 ? '#f59e0b' : (idx < 4 ? '#38bdf8' : '#10b981'),
+            highlight: idx === 0
+          })),
+          filename: `${state.loteria}_mixto_bloque1_todos_${fechaTag}`
+        };
+      }
+      if (tipoBloque === 'mixto_b2') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 2 (8 Sin Signo · Base 10)',
+          subtitulo: 'Expansión Complementaria Base 10 + Polinómico + JEV 3C · 100% Disjunto del Bloque 1',
+          loteriaLabel: lotLabel,
+          badgeDerecho: 'Bloque 2 · Base 10',
+          baseInfo: baseMixStr,
+          items: mix.bloque2.map((it, idx) => ({
+            rankLabel: `#${it.rank} EXPANSIÓN`,
+            numero: it.numero,
+            signo: 'TODOS',
+            score: `${it.score}%`,
+            meta: `DB10: ${it.db10}`,
+            sub: `DB10: ${it.db10} · 2C *${it.t2} (${it.prob2cPct}%) · ${it.origenResumen.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')}`,
+            color: idx === 0 ? '#38bdf8' : '#06b6d4',
+            highlight: idx === 0
+          })),
+          filename: `${state.loteria}_mixto_bloque2_b10_${fechaTag}`
+        };
+      }
+      return {
+        titulo: 'Predictor Mixto — Bloque 3 (8 Con Signo · Directo)',
+        subtitulo: `Número + Signo Más Probable (Motor Empírico: EWMA + Markov + Sol↔Luna) · Top Signo: ${mix.signos.top4[0].signo}`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: mix.signoModo === '2x4_estrella' ? '2 Estrella × 4 Signos' : '8 Directo + Signo',
+        baseInfo: baseMixStr,
+        items: mix.bloque3.map((it, idx) => ({
+          rankLabel: `#${it.rank} DIRECTO`,
+          numero: it.numero,
+          signo: it.signo,
+          score: `${it.score}%`,
+          meta: `DB10: ${it.db10}`,
+          sub: `DB10: ${it.db10} · Signo ${it.signoPct}% (${it.signoRazon}) · 2C *${it.t2}`,
+          color: idx < 2 ? '#a855f7' : '#ec4899',
+          highlight: idx < 2
+        })),
+        filename: `${state.loteria}_mixto_bloque3_signos_${fechaTag}`
       };
     }
 

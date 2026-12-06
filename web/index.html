@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261205b">
+  <link rel="stylesheet" href="css/styles.css?v=20261206">
   <script>
     (function() {
       try {
@@ -162,6 +162,11 @@
           <span class="icon">🧠</span>
           <span>Adaptativo &amp; Semanal</span>
           <span class="badge" style="color:var(--accent-cyan);">Pro</span>
+        </button>
+        <button class="nav-item" data-tab="mixto">
+          <span class="icon">🏆</span>
+          <span>Predictor Mixto</span>
+          <span class="badge" style="color:var(--accent-amber);">Alta Prob.</span>
         </button>
         <button class="nav-item" data-tab="quant">
           <span class="icon">🧪</span>
@@ -2499,6 +2504,177 @@
         </div>
 
         <!-- ================================================================
+             TAB 10D: PREDICTOR MIXTO DE ALTA PROBABILIDAD (NORMAL × BASE 10)
+             ================================================================ -->
+        <div id="tab-mixto" class="tab-pane">
+
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y ACCIONES RÁPIDAS -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
+              <span class="badge badge-warning" style="font-size:0.74rem;padding:0.28rem 0.65rem;">🏆 Mixto Normal × Base 10</span>
+              <span class="predictor-kbd-hint" title="Atajos: - sorteo anterior, + avanzar hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+              <button type="button" id="btnExportMixtoAllTxt" class="btn-action" style="font-size:0.78rem;" title="Descargar los 2 bloques sin signo (16 números = 4 bloques de 4) en un solo archivo .txt">
+                ⬇️ .TXT Bloques 1+2 (16)
+              </button>
+              <button type="button" class="btn-action primary" data-send-block="mixto_b12" style="font-size:0.78rem;" title="Enviar los 16 números de los Bloques 1 y 2 a Mis Jugadas">
+                🎫 Enviar Bloques 1+2 (16)
+              </button>
+            </div>
+            <div class="predictor-floating-right">
+              <label for="selectSorteoMixto" class="predictor-selector-label">Punto de análisis:</label>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="mixto" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoMixto" class="time-select" style="min-width:215px;font-size:0.8rem;padding:0.4rem 0.6rem;"></select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="mixto" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoMixto" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- CABECERA Y KPIS DE COBERTURA -->
+          <div class="card-panel" style="margin-bottom:1.5rem;border-color:rgba(245, 158, 11, 0.45);background:radial-gradient(circle at top left, rgba(245, 158, 11, 0.12) 0%, rgba(16, 185, 129, 0.05) 55%, var(--bg-card) 85%);">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.5rem;">🏆</span>
+                <div>
+                  <h3 style="font-size:1.25rem;font-weight:800;">Predictor Mixto de Alta Probabilidad (Normal × Distancias Base 10)</h3>
+                  <p style="font-size:0.81rem;color:var(--text-muted);margin-top:0.2rem;max-width:780px;">
+                    Combina las fortalezas empíricas validadas sobre <strong>todo el histórico real</strong> (Polinómico F1–F5, Secuencial Oro + Fusión N×B10, Pronósticos IA 4C/JEV 3C y Adaptativo — tanto en Números como en Distancias Base 10). Maximiza cobertura <strong>16/16 sin repetir terminales 2C ni 3C</strong> en los dos bloques sin signo, más un bloque directo con los signos de mayor acierto histórico.
+                  </p>
+                </div>
+              </div>
+              <div id="mixtoContextBadges" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;"></div>
+            </div>
+
+            <div id="mixtoKpisGrid" class="kpi-grid" style="margin-top:0.9rem;"></div>
+            <div id="mixtoBacktestPanel" style="display:none;margin-top:1rem;background:rgba(16, 185, 129, 0.09);border:1px solid rgba(16, 185, 129, 0.4);border-radius:var(--radius-md);padding:1rem;"></div>
+          </div>
+
+          <!-- BLOQUE 1: 8 PREDICCIONES SIN SIGNO (CONSENSO MÁXIMO · TODOS) -->
+          <div class="card-panel" style="margin-bottom:1.5rem;border-color:rgba(245, 158, 11, 0.5);">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;border-bottom:1px solid rgba(245, 158, 11, 0.2);padding-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.4rem;">🥇</span>
+                <div>
+                  <h3 style="font-size:1.18rem;font-weight:800;">Bloque 1 (8 Predicciones Sin Signo · TODOS) — Consenso Máximo</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Top 8 por consenso multi-motor (Normal + Base 10) con <strong>8/8 terminales 2C y 3C distintos</strong>. Ideal para jugar en modalidad <code>TODOS</code> ($1.000 c/u). Debajo de cada número se muestra su distancia Base 10.
+                  </p>
+                </div>
+              </div>
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" id="btnExportMixtoB1Txt" class="btn-action" title="Descargar Bloque 1 (8 números · 2 bloques de 4) en .txt">
+                  ⬇️ .TXT (8)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="mixto_b1" title="Descargar foto PNG HD del Bloque 1">
+                  📸 Foto Bloque 1
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="mixto_b1" title="Enviar Bloque 1 (8 números TODOS) a Mis Jugadas">
+                  🎫 Enviar Bloque 1 (8)
+                </button>
+              </div>
+            </div>
+            <div id="mixtoBloque1Grid" class="convergencia-grid" style="margin-top:1rem;"></div>
+          </div>
+
+          <!-- BLOQUE 2: 8 PREDICCIONES SIN SIGNO (EXPANSIÓN BASE 10 · TODOS) -->
+          <div class="card-panel" style="margin-bottom:1.5rem;border-color:rgba(56, 189, 248, 0.48);">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;border-bottom:1px solid rgba(56, 189, 248, 0.2);padding-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.4rem;">🥈</span>
+                <div>
+                  <h3 style="font-size:1.18rem;font-weight:800;">Bloque 2 (8 Predicciones Sin Signo · TODOS) — Expansión Base 10 &amp; Cobertura 16/16</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Otros 8 números <strong>100% disjuntos en 2C y 3C respecto al Bloque 1</strong>, priorizando las fortalezas de <strong>Base 10</strong> (Polinómico B10, JEV 3C B10, Saltos Δ y Secuencial B10) para ampliar tu cobertura sin canibalizar boletos.
+                  </p>
+                </div>
+              </div>
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" id="btnExportMixtoB2Txt" class="btn-action" title="Descargar Bloque 2 (8 números · 2 bloques de 4) en .txt">
+                  ⬇️ .TXT (8)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="mixto_b2" title="Descargar foto PNG HD del Bloque 2">
+                  📸 Foto Bloque 2
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="mixto_b2" title="Enviar Bloque 2 (8 números TODOS) a Mis Jugadas">
+                  🎫 Enviar Bloque 2 (8)
+                </button>
+              </div>
+            </div>
+            <div id="mixtoBloque2Grid" class="convergencia-grid" style="margin-top:1rem;"></div>
+          </div>
+
+          <!-- BLOQUE 3: 8 PREDICCIONES CON SIGNO (NÚMERO + SIGNO MÁS PROBABLE) -->
+          <div class="card-panel" style="margin-bottom:1.5rem;border-color:rgba(168, 85, 247, 0.55);background:radial-gradient(circle at top right, rgba(168, 85, 247, 0.12) 0%, var(--bg-card) 70%);">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;border-bottom:1px solid rgba(168, 85, 247, 0.25);padding-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.4rem;">♈</span>
+                <div>
+                  <h3 style="font-size:1.18rem;font-weight:800;">Bloque 3 (8 Predicciones Con Signo · Directo) — Número + Signo Más Probable</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Empareja los números de mayor consenso con los signos líderes del <strong>Motor Empírico de Signos</strong> (EWMA reciente + Transición Markov + Cruce Sol↔Luna + Día de Semana) para apuntar al premio directo.
+                  </p>
+                </div>
+              </div>
+              <div class="panel-actions" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <div class="segmented-control" id="mixtoSignoModoControl">
+                  <button type="button" class="segmented-btn active" data-mixto-sigmodo="8x_top" title="8 números élite distintos emparejados con los signos de mayor probabilidad">🎯 8 Números × Top Signos</button>
+                  <button type="button" class="segmented-btn" data-mixto-sigmodo="2x4_estrella" title="Top 2 números estrella jugados cada uno con los 4 signos más probables">🔥 2 Estrella × Top 4 Signos</button>
+                </div>
+                <button type="button" id="btnExportMixtoB3Txt" class="btn-action" title="Descargar Bloque 3 con signos asignados en formato .txt">
+                  ⬇️ .TXT (8)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="mixto_b3" title="Descargar foto PNG HD del Bloque 3 (Con Signo)">
+                  📸 Foto Bloque 3
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="mixto_b3" title="Enviar Bloque 3 (8 boletos con signo sugerido) a Mis Jugadas">
+                  🎫 Enviar Bloque 3 (8)
+                </button>
+              </div>
+            </div>
+
+            <!-- Tira de Top 4 Signos de Alta Probabilidad -->
+            <div id="mixtoSignosStrip" style="display:flex;flex-wrap:wrap;gap:0.55rem;margin-top:0.9rem;"></div>
+
+            <!-- Grid de los 8 boletos con Signo -->
+            <div id="mixtoBloque3Grid" class="convergencia-grid" style="margin-top:0.9rem;"></div>
+          </div>
+
+          <!-- AUDITORÍA HISTÓRICA: FORTALEZAS DE CADA PREDICTOR -->
+          <div class="card-panel" style="margin-bottom:2rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div class="panel-title">
+                <span style="font-size:1.3rem;">📊</span>
+                <div>
+                  <h3 style="font-size:1.1rem;font-weight:800;">Radiografía de Fortalezas (Auditoría Completa sobre 11,386 Sorteos Históricos)</h3>
+                  <p style="font-size:0.79rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Cómo se integró lo mejor de cada predictor (Normal y Distancias Base 10, sin Lab Cuantitativo) en el Predictor Mixto.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div class="table-responsive" style="margin-top:0.75rem;">
+              <table class="data-table" style="font-size:0.79rem;">
+                <thead>
+                  <tr>
+                    <th>Motor / Predictor</th>
+                    <th>Fortaleza Principal Comprobada</th>
+                    <th>Evidencia Histórica (Luna + Sol)</th>
+                    <th>Rol en el Predictor Mixto</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyMixtoHallazgos"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ================================================================
              TAB 11: MIS JUGADAS (REGISTROS DEL USUARIO + ACIERTOS + TXT)
              ================================================================ -->
         <div id="tab-jugadas" class="tab-pane">
@@ -2899,13 +3075,14 @@
 
   <!-- Cliente oficial Supabase Auth (versión fijada) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="js/auth.js?v=20261205"></script>
-  <script src="js/engine.js?v=20261205"></script>
-  <script src="js/polynomial.js?v=20261205"></script>
-  <script src="js/adaptive.js?v=20261205"></script>
-  <script src="js/quant.js?v=20261205"></script>
-  <script src="js/share_card.js?v=20261205"></script>
-  <script src="js/app.js?v=20261205b"></script>
+  <script src="js/auth.js?v=20261206"></script>
+  <script src="js/engine.js?v=20261206"></script>
+  <script src="js/polynomial.js?v=20261206"></script>
+  <script src="js/adaptive.js?v=20261206"></script>
+  <script src="js/mixto.js?v=20261206b"></script>
+  <script src="js/quant.js?v=20261206"></script>
+  <script src="js/share_card.js?v=20261206"></script>
+  <script src="js/app.js?v=20261206"></script>
 </body>
 </html>
 
