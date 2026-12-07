@@ -3,6 +3,7 @@ Módulo de base de datos para Lotería Astro (Sol y Luna) usando Supabase (Postg
 Gestiona el cliente singleton de servidor, paginación automática (>1,000 filas),
 upsert idempotente, caché en memoria y listas de apuestas por usuario.
 """
+import datetime
 import os
 import threading
 import unicodedata
@@ -420,6 +421,62 @@ def listar_jugadas_usuario(
     return registros
 
 
+def _clave_jugada(loteria: str, fecha_sorteo: str, numero: str, signo: str) -> Tuple[str, str, str, str]:
+    """Clave canónica de unicidad de una jugada por usuario: (loteria, fecha_sorteo, numero, signo)."""
+    return (
+        str(loteria or "").strip().lower(),
+        str(fecha_sorteo or "").strip(),
+        str(numero or "").strip().zfill(4),
+        normalizar_signo_jugada(signo),
+    )
+
+
+def _normalizar_fila_jugada(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": str(row.get("id", "")),
+        "loteria": str(row.get("loteria", "")).strip().lower(),
+        "fecha_sorteo": str(row.get("fecha_sorteo", "")).strip(),
+        "numero": str(row.get("numero", "")).strip().zfill(4),
+        "signo": str(row.get("signo", "TODOS")),
+        "valor": int(row.get("valor") or 1000),
+        "origen": str(row.get("origen") or "Manual"),
+        "created_at": str(row.get("created_at") or ""),
+    }
+
+
+def _obtener_jugadas_existentes_por_fechas(
+    client: Client,
+    user_id: str,
+    fechas: List[str],
+) -> Dict[Tuple[str, str, str, str], Dict[str, Any]]:
+    """Consulta las jugadas existentes del usuario en las fechas dadas indexadas por clave única."""
+    fechas_unicas = sorted({str(f).strip() for f in fechas if str(f).strip()})
+    existentes: Dict[Tuple[str, str, str, str], Dict[str, Any]] = {}
+    if not fechas_unicas:
+        return existentes
+    for i in range(0, len(fechas_unicas), 50):
+        chunk = fechas_unicas[i:i + 50]
+        resp = (
+            client.table("jugadas_usuario")
+            .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+            .eq("user_id", user_id)
+            .in_("fecha_sorteo", chunk)
+            .execute()
+        )
+        for row in (resp.data or []):
+            try:
+                clave = _clave_jugada(
+                    row.get("loteria", ""),
+                    row.get("fecha_sorteo", ""),
+                    row.get("numero", ""),
+                    row.get("signo", "TODOS"),
+                )
+                existentes[clave] = _normalizar_fila_jugada(row)
+            except ValueError:
+                continue
+    return existentes
+
+
 def crear_jugada_usuario(
     user_id: str,
     loteria: str,
@@ -429,7 +486,7 @@ def crear_jugada_usuario(
     valor: int = 1000,
     origen: str = "Manual",
 ) -> Dict[str, Any]:
-    """Inserta una jugada predicha/seleccionada por el usuario en public.jugadas_usuario."""
+    """Inserta una jugada predicha/seleccionada por el usuario en public.jugadas_usuario sin duplicar."""
     lot = str(loteria or "").strip().lower()
     if lot not in ("luna", "sol"):
         raise ValueError(f"Lotería inválida: {loteria}")
@@ -450,6 +507,11 @@ def crear_jugada_usuario(
     orig = str(origen or "Manual").strip()[:80] or "Manual"
 
     client = get_client()
+    existentes = _obtener_jugadas_existentes_por_fechas(client, user_id, [fecha])
+    clave = _clave_jugada(lot, fecha, num, sig)
+    if clave in existentes:
+        return {**existentes[clave], "duplicada": True}
+
     resp = (
         client.table("jugadas_usuario")
         .insert({
@@ -473,15 +535,18 @@ def crear_jugada_usuario(
         "valor": val,
         "origen": orig,
         "created_at": str(row.get("created_at", "")),
+        "duplicada": False,
     }
 
 
 def crear_jugadas_lote(user_id: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Inserta un bloque/lote de jugadas del usuario en una única operación en Supabase."""
+    """Inserta un bloque/lote de jugadas del usuario omitiendo duplicados en el lote o ya guardados."""
     if not items:
         return []
 
     filas = []
+    vistas_lote = set()
+    fechas_lote = set()
     for item in items:
         lot = str(item.get("loteria") or "").strip().lower()
         if lot not in ("luna", "sol"):
@@ -497,7 +562,12 @@ def crear_jugadas_lote(user_id: str, items: List[Dict[str, Any]]) -> List[Dict[s
         if val < 100 or val > 10_000_000:
             raise ValueError(f"Valor fuera de rango: {val}")
         orig = str(item.get("origen") or "Bloque").strip()[:80] or "Bloque"
-        filas.append({
+        clave = _clave_jugada(lot, fecha, num, sig)
+        if clave in vistas_lote:
+            continue
+        vistas_lote.add(clave)
+        fechas_lote.add(fecha)
+        filas.append((clave, {
             "user_id": user_id,
             "loteria": lot,
             "fecha_sorteo": fecha,
@@ -505,12 +575,17 @@ def crear_jugadas_lote(user_id: str, items: List[Dict[str, Any]]) -> List[Dict[s
             "signo": sig,
             "valor": val,
             "origen": orig,
-        })
+        }))
 
     client = get_client()
+    existentes = _obtener_jugadas_existentes_por_fechas(client, user_id, list(fechas_lote))
+    a_insertar = [fila for clave, fila in filas if clave not in existentes]
+    if not a_insertar:
+        return []
+
     creadas: List[Dict[str, Any]] = []
-    for i in range(0, len(filas), 100):
-        lote = filas[i:i + 100]
+    for i in range(0, len(a_insertar), 100):
+        lote = a_insertar[i:i + 100]
         resp = client.table("jugadas_usuario").insert(lote).execute()
         for row in (resp.data or []):
             creadas.append({
@@ -524,6 +599,285 @@ def crear_jugadas_lote(user_id: str, items: List[Dict[str, Any]]) -> List[Dict[s
                 "created_at": str(row.get("created_at", "")),
             })
     return creadas
+
+
+def _fecha_hoy_colombia_iso() -> str:
+    """Fecha actual en zona horaria de Colombia (UTC-5) en formato YYYY-MM-DD."""
+    tz_co = datetime.timezone(datetime.timedelta(hours=-5))
+    return datetime.datetime.now(tz_co).date().isoformat()
+
+
+def actualizar_jugada_usuario(
+    user_id: str,
+    jugada_id: str,
+    numero: str,
+    signo: str,
+    valor: int,
+) -> Dict[str, Any]:
+    """
+    Actualiza número, signo y valor de una jugada del usuario.
+    Solo se permite editar registros cuya fecha_sorteo sea igual o posterior a la fecha actual.
+    """
+    num = str(numero or "").strip()
+    if len(num) != 4 or not num.isdigit():
+        raise ValueError("El número debe tener exactamente 4 dígitos.")
+
+    sig = normalizar_signo_jugada(signo)
+    val = int(valor)
+    if val < 100 or val > 10_000_000:
+        raise ValueError("El valor debe estar entre 100 y 10,000,000.")
+
+    client = get_client()
+    resp_existing = (
+        client.table("jugadas_usuario")
+        .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+        .eq("id", jugada_id)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    if not resp_existing.data:
+        raise LookupError("Jugada no encontrada.")
+
+    actual = resp_existing.data[0]
+    fecha_sorteo = str(actual.get("fecha_sorteo") or "").strip()
+    hoy = _fecha_hoy_colombia_iso()
+    if not fecha_sorteo or fecha_sorteo < hoy:
+        raise PermissionError(
+            "Solo se pueden editar jugadas con fecha de sorteo actual o posterior."
+        )
+
+    existentes_fecha = _obtener_jugadas_existentes_por_fechas(client, user_id, [fecha_sorteo])
+    clave_nueva = _clave_jugada(actual.get("loteria", ""), fecha_sorteo, num, sig)
+    if clave_nueva in existentes_fecha and str(existentes_fecha[clave_nueva].get("id")) != str(jugada_id):
+        raise ValueError(
+            "Ya existe otra jugada con ese mismo número y signo para esta fecha y lotería."
+        )
+
+    resp_upd = (
+        client.table("jugadas_usuario")
+        .update({
+            "numero": num,
+            "signo": sig,
+            "valor": val,
+        })
+        .eq("id", jugada_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    row = (resp_upd.data or [actual])[0]
+    return {
+        "id": str(row.get("id", jugada_id)),
+        "loteria": str(row.get("loteria", actual.get("loteria", ""))),
+        "fecha_sorteo": str(row.get("fecha_sorteo", fecha_sorteo)),
+        "numero": num,
+        "signo": sig,
+        "valor": val,
+        "origen": str(row.get("origen") or actual.get("origen") or "Manual"),
+        "created_at": str(row.get("created_at") or actual.get("created_at") or ""),
+    }
+
+
+def copiar_jugadas_usuario(
+    user_id: str,
+    ids: List[str],
+    fecha_destino: str,
+    loteria: Optional[str] = None,
+    signo: Optional[str] = None,
+    valor: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Copia una o varias jugadas del usuario (solo registros de fecha actual o anterior)
+    hacia una fecha destino estrictamente posterior a su fecha original y >= hoy.
+    """
+    limpios: List[str] = []
+    vistos = set()
+    for raw_id in ids:
+        sid = str(raw_id or "").strip()
+        if sid and sid not in vistos:
+            vistos.add(sid)
+            limpios.append(sid)
+    if not limpios:
+        raise ValueError("Debes seleccionar al menos una jugada para copiar.")
+
+    fecha_dest = str(fecha_destino or "").strip()
+    try:
+        datetime.date.fromisoformat(fecha_dest)
+    except ValueError as exc:
+        raise ValueError("La fecha destino debe tener formato YYYY-MM-DD válido.") from exc
+
+    lot_override: Optional[str] = None
+    if loteria is not None and str(loteria).strip():
+        lot_clean = str(loteria).strip().lower()
+        if lot_clean not in ("luna", "sol"):
+            raise ValueError(f"Lotería inválida: {loteria}")
+        lot_override = lot_clean
+
+    sig_override: Optional[str] = None
+    if signo is not None and str(signo).strip():
+        sig_override = normalizar_signo_jugada(signo)
+
+    val_override: Optional[int] = None
+    if valor is not None:
+        val_clean = int(valor)
+        if val_clean < 100 or val_clean > 10_000_000:
+            raise ValueError("El valor debe estar entre 100 y 10,000,000.")
+        val_override = val_clean
+
+    hoy = _fecha_hoy_colombia_iso()
+    if fecha_dest < hoy:
+        raise PermissionError("La fecha destino debe ser igual o posterior a la fecha actual.")
+
+    client = get_client()
+    encontradas: Dict[str, Dict[str, Any]] = {}
+    for i in range(0, len(limpios), 100):
+        chunk = limpios[i:i + 100]
+        resp = (
+            client.table("jugadas_usuario")
+            .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        for row in (resp.data or []):
+            encontradas[str(row["id"])] = row
+
+    if not encontradas:
+        raise LookupError("No se encontraron jugadas válidas para copiar.")
+
+    existentes_dest = _obtener_jugadas_existentes_por_fechas(client, user_id, [fecha_dest])
+    vistas_copia = set()
+    filas_nuevas = []
+    for sid in limpios:
+        row = encontradas.get(sid)
+        if not row:
+            continue
+        fecha_origen = str(row.get("fecha_sorteo") or "").strip()
+        if not fecha_origen or fecha_origen > hoy:
+            raise PermissionError(
+                "Solo se pueden copiar registros con fecha actual o anterior."
+            )
+        if fecha_dest <= fecha_origen:
+            raise PermissionError(
+                "La fecha destino debe ser estrictamente posterior a la fecha de origen."
+            )
+
+        lot_final = lot_override or str(row.get("loteria", "luna")).strip().lower()
+        num_final = str(row.get("numero", "0000")).strip().zfill(4)
+        sig_final = sig_override or normalizar_signo_jugada(row.get("signo"))
+        clave_dest = _clave_jugada(lot_final, fecha_dest, num_final, sig_final)
+        if clave_dest in existentes_dest or clave_dest in vistas_copia:
+            continue
+        vistas_copia.add(clave_dest)
+
+        orig_base = str(row.get("origen") or "Manual").split(" · Copia ")[0].strip() or "Manual"
+        orig_nuevo = f"{orig_base} · Copia {fecha_origen}"[:80]
+        filas_nuevas.append({
+            "user_id": user_id,
+            "loteria": lot_final,
+            "fecha_sorteo": fecha_dest,
+            "numero": num_final,
+            "signo": sig_final,
+            "valor": val_override if val_override is not None else int(row.get("valor") or 1000),
+            "origen": orig_nuevo,
+        })
+
+    if not filas_nuevas:
+        return []
+
+    creadas: List[Dict[str, Any]] = []
+    for i in range(0, len(filas_nuevas), 100):
+        lote = filas_nuevas[i:i + 100]
+        resp = client.table("jugadas_usuario").insert(lote).execute()
+        for row in (resp.data or []):
+            creadas.append({
+                "id": str(row.get("id", "")),
+                "loteria": str(row.get("loteria", "")),
+                "fecha_sorteo": str(row.get("fecha_sorteo", fecha_dest)),
+                "numero": str(row.get("numero", "")).strip().zfill(4),
+                "signo": str(row.get("signo", "TODOS")),
+                "valor": int(row.get("valor") or 1000),
+                "origen": str(row.get("origen") or "Copia"),
+                "created_at": str(row.get("created_at") or ""),
+            })
+    return creadas
+
+
+def actualizar_valor_jugadas_lote(
+    user_id: str,
+    ids: List[str],
+    valor: int,
+) -> Tuple[List[Dict[str, Any]], int]:
+    """
+    Actualiza el valor (precio de apuesta) de múltiples jugadas seleccionadas del usuario.
+    Solo aplica a registros con fecha_sorteo igual o posterior a hoy (hora Colombia UTC-5).
+    Retorna (jugadas_actualizadas, omitidas_por_fecha_pasada).
+    """
+    limpios: List[str] = []
+    vistos = set()
+    for raw_id in ids:
+        sid = str(raw_id or "").strip()
+        if sid and sid not in vistos:
+            vistos.add(sid)
+            limpios.append(sid)
+    if not limpios:
+        raise ValueError("Debes seleccionar al menos una jugada para cambiar el valor.")
+
+    val = int(valor)
+    if val < 100 or val > 10_000_000:
+        raise ValueError("El valor debe estar entre 100 y 10,000,000.")
+
+    client = get_client()
+    encontradas: Dict[str, Dict[str, Any]] = {}
+    for i in range(0, len(limpios), 100):
+        chunk = limpios[i:i + 100]
+        resp = (
+            client.table("jugadas_usuario")
+            .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        for row in (resp.data or []):
+            encontradas[str(row["id"])] = row
+
+    if not encontradas:
+        raise LookupError("No se encontraron jugadas válidas para actualizar.")
+
+    hoy = _fecha_hoy_colombia_iso()
+    editables_ids: List[str] = []
+    omitidas = 0
+    for sid in limpios:
+        row = encontradas.get(sid)
+        if not row:
+            continue
+        fecha_sorteo = str(row.get("fecha_sorteo") or "").strip()
+        if fecha_sorteo and fecha_sorteo >= hoy:
+            editables_ids.append(sid)
+        else:
+            omitidas += 1
+
+    if not editables_ids:
+        raise PermissionError(
+            "Solo se puede cambiar el valor de jugadas con fecha de sorteo actual o posterior."
+        )
+
+    actualizadas: List[Dict[str, Any]] = []
+    for i in range(0, len(editables_ids), 100):
+        chunk = editables_ids[i:i + 100]
+        resp_upd = (
+            client.table("jugadas_usuario")
+            .update({"valor": val})
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        upd_map = {str(r.get("id", "")): r for r in (resp_upd.data or [])}
+        for sid in chunk:
+            row = upd_map.get(sid) or {**encontradas[sid], "valor": val}
+            actualizadas.append(_normalizar_fila_jugada({**row, "valor": val}))
+
+    return actualizadas, omitidas
 
 
 def eliminar_jugada_usuario(user_id: str, jugada_id: str) -> int:

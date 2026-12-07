@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261206">
+  <link rel="stylesheet" href="css/styles.css?v=20261206e">
   <script>
     (function() {
       try {
@@ -2776,7 +2776,7 @@
             </div>
           </div>
 
-          <!-- CABECERA Y CONTROLES DE FILTRO -->
+          <!-- CABECERA Y KPIS -->
           <div class="card-panel" style="margin-bottom:1.25rem;">
             <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
               <div class="panel-title">
@@ -2784,7 +2784,7 @@
                 <div>
                   <h3 style="font-size:1.2rem;font-weight:800;">Mis Jugadas Guardadas &amp; Verificador de Aciertos</h3>
                   <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;">
-                    Aquí se guardan en tu cuenta los números que selecciones desde cualquier predictor. Filtra por fecha, compara aciertos contra los sorteos reales y exporta en bloques de 4 (máx. 5 bloques por TXT).
+                    Aquí se guardan en tu cuenta los números que selecciones desde cualquier predictor. Filtra por fecha o patrón, compara aciertos contra los sorteos reales y exporta en bloques de 4 (máx. 5 bloques / 20 jugadas por TXT).
                   </p>
                 </div>
               </div>
@@ -2799,48 +2799,17 @@
               </div>
             </div>
 
-            <!-- Barra de Filtros -->
-            <div class="jugadas-filters-bar">
-              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                <label for="jugFiltroDesde" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Desde:</label>
-                <input type="date" id="jugFiltroDesde" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
-                <label for="jugFiltroHasta" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Hasta:</label>
-                <input type="date" id="jugFiltroHasta" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
-                <div class="segmented-control" id="jugRangoRapido">
-                  <button type="button" class="segmented-btn active" data-jug-rango="hoy">Hoy</button>
-                  <button type="button" class="segmented-btn" data-jug-rango="7d">7 días</button>
-                  <button type="button" class="segmented-btn" data-jug-rango="mes">Mes</button>
-                  <button type="button" class="segmented-btn" data-jug-rango="todas">Todas</button>
-                </div>
-              </div>
-
-              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                <select id="jugFiltroLoteria" class="time-select" style="font-size:0.79rem;padding:0.34rem 0.55rem;">
-                  <option value="todas">Lotería: Todas</option>
-                  <option value="luna">🌙 Astro Luna</option>
-                  <option value="sol">☀️ Astro Sol</option>
-                </select>
-                <select id="jugFiltroEstado" class="time-select" style="font-size:0.79rem;padding:0.34rem 0.55rem;">
-                  <option value="todos">Estado: Todos</option>
-                  <option value="acierto">🏆 Con algún acierto</option>
-                  <option value="pendiente">⏳ Pendientes</option>
-                  <option value="sin_acierto">Sin acierto</option>
-                </select>
-                <input type="text" id="jugFiltroSearch" class="search-input" style="max-width:190px;padding:0.36rem 0.7rem;font-size:0.79rem;" placeholder="Buscar número / signo...">
-              </div>
-            </div>
-
             <!-- KPIs del Usuario -->
-            <div id="jugKpiGrid" class="res-kpi-grid"></div>
+            <div id="jugKpiGrid" class="res-kpi-grid" style="margin-top:0.85rem;"></div>
           </div>
 
-          <!-- PANEL EXPORTADOR TXT (BLOQUES DE 4, MÁX 5 BLOQUES = 20 POR TXT) -->
-          <div class="card-panel jugadas-export-panel" style="margin-bottom:1.25rem;">
-            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;margin-bottom:0.65rem;">
+          <!-- PANEL EXPORTADOR TXT (CONTRAÍBLE · BLOQUES DE 4, MÁX. 5 BLOQUES = 20 POR ARCHIVO) -->
+          <div id="panelJugadasExportador" class="card-panel jugadas-export-panel" style="margin-bottom:1.25rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;margin-bottom:0;">
               <div class="panel-title">
                 <span style="font-size:1.2rem;">📄</span>
                 <div>
-                  <h3 style="font-size:1.02rem;font-weight:800;">Exportador de TXT (Bloques de 4 · Máx. 5 Bloques / 20 Jugadas por Archivo)</h3>
+                  <h3 id="jugExportTitulo" style="font-size:1.02rem;font-weight:800;">Exportador de TXT (Bloques de 4 · Máx. 5 Bloques / 20 Jugadas por Archivo)</h3>
                   <p id="jugExportResumen" style="font-size:0.78rem;color:var(--text-muted);margin-top:0.15rem;">
                     Selecciona una o más jugadas en la tabla inferior para preparar los archivos TXT.
                   </p>
@@ -2848,28 +2817,29 @@
               </div>
 
               <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                <button type="button" id="btnJugSelVisibles" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">☑ Sel. Visibles</button>
-                <button type="button" id="btnJugSelPendientes" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">⏳ Sel. Pendientes</button>
-                <button type="button" id="btnJugLimpiarSel" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;">☐ Limpiar</button>
-                <button type="button" id="btnJugEliminarSel" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;color:var(--accent-rose);border-color:rgba(244,63,94,0.35);">🗑️ Eliminar Sel.</button>
+                <button type="button" id="btnToggleExportPanel" class="btn-action" style="font-size:0.75rem;padding:0.32rem 0.6rem;" title="Contraer o expandir el panel exportador de TXT" aria-expanded="true">
+                  ▲ Contraer
+                </button>
               </div>
             </div>
 
-            <div id="jugExportAviso" class="jugadas-split-alert" style="display:none;"></div>
+            <div id="jugExportBody" style="margin-top:0.75rem;">
+              <div id="jugExportAviso" class="jugadas-split-alert" style="display:none;"></div>
 
-            <div id="jugExportActions" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;"></div>
+              <div id="jugExportActions" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;"></div>
 
-            <div id="jugExportPreviewWrap" style="display:none;margin-top:0.85rem;">
-              <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">
-                Vista previa de los archivos TXT generados
+              <div id="jugExportPreviewWrap" style="display:none;margin-top:0.85rem;">
+                <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">
+                  Vista previa de los archivos TXT generados
+                </div>
+                <div id="jugExportPreviewGrid" class="jugadas-preview-grid"></div>
               </div>
-              <div id="jugExportPreviewGrid" class="jugadas-preview-grid"></div>
             </div>
           </div>
 
-          <!-- TABLA DE JUGADAS Y COMPARACIÓN DE ACIERTOS -->
+          <!-- TABLA DE JUGADAS Y COMPARACIÓN DE ACIERTOS (CON FILTROS INTEGRADOS ARRIBA) -->
           <div class="card-panel" style="margin-bottom:2rem;">
-            <div class="panel-header" style="margin-bottom:0.75rem;">
+            <div class="panel-header" style="margin-bottom:0.75rem;flex-wrap:wrap;gap:0.65rem;">
               <div class="panel-title">
                 <span style="font-size:1.2rem;">📋</span>
                 <div>
@@ -2879,7 +2849,87 @@
                   </p>
                 </div>
               </div>
-              <span id="jugTablaBadge" class="badge badge-info" style="font-size:0.75rem;">0 jugadas</span>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span id="jugTablaBadge" class="badge badge-info" style="font-size:0.75rem;">0 números</span>
+                <span id="jugTablaValorTotal" class="badge badge-success col-mono" style="font-size:0.78rem;font-weight:800;">Total apuesta: $0</span>
+                <span id="jugTablaSelResumen" class="badge badge-warning col-mono" style="display:none;font-size:0.74rem;font-weight:700;"></span>
+              </div>
+            </div>
+
+            <!-- Barra de Filtros integrada dentro de la tabla (parte superior) -->
+            <div class="jugadas-filters-bar" style="margin-top:0;margin-bottom:0.65rem;">
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;width:100%;justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                  <label for="jugFiltroDesde" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Desde:</label>
+                  <input type="date" id="jugFiltroDesde" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
+                  <label for="jugFiltroHasta" style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">Hasta:</label>
+                  <input type="date" id="jugFiltroHasta" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
+                  <div class="segmented-control" id="jugRangoRapido">
+                    <button type="button" class="segmented-btn active" data-jug-rango="hoy">Hoy</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="ayer">Ayer</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="antier">Antier</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="7d">7 días</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="mes">Mes</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="todas">Todas</button>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;width:100%;">
+                <input type="text" id="jugFiltroPatron" class="search-input col-mono" style="max-width:210px;padding:0.35rem 0.65rem;font-size:0.79rem;" placeholder="Patrón núm: 8*, *80, ?9??" title="Filtra números usando comodines: * (cualquier dígito/s) o ? (1 dígito). Ejemplos: 8* (empieza por 8), *80 (termina en 80), 8*0 (empieza 8 y termina 0), ?9?4. Puedes separar varios con coma.">
+                <select id="jugFiltroLoteria" class="time-select" style="font-size:0.78rem;padding:0.34rem 0.5rem;">
+                  <option value="todas">Lotería: Todas</option>
+                  <option value="luna">🌙 Astro Luna</option>
+                  <option value="sol">☀️ Astro Sol</option>
+                </select>
+                <select id="jugFiltroSigno" class="time-select" style="font-size:0.78rem;padding:0.34rem 0.5rem;">
+                  <option value="todos">Signo: Todos</option>
+                  <option value="TODOS">TODOS (Sin signo)</option>
+                  <option value="__directo__">Directo (Con signo)</option>
+                  <option value="Aries">♈ Aries</option>
+                  <option value="Tauro">♉ Tauro</option>
+                  <option value="Geminis">♊ Géminis</option>
+                  <option value="Cancer">♋ Cáncer</option>
+                  <option value="Leo">♌ Leo</option>
+                  <option value="Virgo">♍ Virgo</option>
+                  <option value="Libra">♎ Libra</option>
+                  <option value="Escorpion">♏ Escorpión</option>
+                  <option value="Sagitario">♐ Sagitario</option>
+                  <option value="Capricornio">♑ Capricornio</option>
+                  <option value="Acuario">♒ Acuario</option>
+                  <option value="Piscis">♓ Piscis</option>
+                </select>
+                <select id="jugFiltroValor" class="time-select" style="font-size:0.78rem;padding:0.34rem 0.5rem;">
+                  <option value="todos">Valor: Todos</option>
+                  <option value="500">$500</option>
+                  <option value="1000">$1.000</option>
+                  <option value="1500">$1.500</option>
+                  <option value="2000">$2.000</option>
+                  <option value="gt2000">&gt; $2.000</option>
+                </select>
+                <select id="jugFiltroOrigen" class="time-select" style="font-size:0.78rem;padding:0.34rem 0.5rem;max-width:190px;">
+                  <option value="todos">Origen: Todos</option>
+                </select>
+                <select id="jugFiltroEstado" class="time-select" style="font-size:0.78rem;padding:0.34rem 0.5rem;">
+                  <option value="todos">Estado: Todos</option>
+                  <option value="acierto">🏆 Con algún acierto</option>
+                  <option value="pendiente">⏳ Pendientes</option>
+                  <option value="sin_acierto">Sin acierto</option>
+                </select>
+                <input type="text" id="jugFiltroSearch" class="search-input" style="max-width:165px;padding:0.35rem 0.65rem;font-size:0.78rem;" placeholder="Buscar texto...">
+                <button type="button" id="btnJugLimpiarFiltros" class="btn-action" style="font-size:0.74rem;padding:0.32rem 0.55rem;" title="Restablecer filtros de patrón, lotería, signo, valor, origen y búsqueda">✕ Limpiar</button>
+              </div>
+            </div>
+
+            <!-- Barra de acciones rápidas sobre la selección de la tabla -->
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;padding:0.45rem 0.65rem;border-radius:var(--radius-sm);background:rgba(15,23,42,0.35);border:1px solid var(--border-subtle);">
+              <span style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);margin-right:0.2rem;">Acciones selección:</span>
+              <button type="button" id="btnJugSelVisibles" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;">☑ Sel. Visibles</button>
+              <button type="button" id="btnJugSelPendientes" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;">⏳ Sel. Pendientes</button>
+              <button type="button" id="btnJugLimpiarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;">☐ Limpiar</button>
+              <button type="button" id="btnJugCambiarValorSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-emerald);border-color:rgba(16,185,129,0.4);" title="Cambiar el precio de apuesta a las jugadas seleccionadas (fecha actual o posterior)">💰 Cambiar Valor</button>
+              <button type="button" id="btnJugCopiarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-cyan);border-color:rgba(6,182,212,0.4);" title="Copiar jugadas seleccionadas (fecha actual o anterior) a una fecha posterior">📋 Copiar Sel.</button>
+              <button type="button" id="btnJugEliminarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-rose);border-color:rgba(244,63,94,0.35);">🗑️ Eliminar Sel.</button>
             </div>
 
             <div class="table-responsive">
@@ -2889,19 +2939,20 @@
                     <th style="width:36px;text-align:center;">
                       <input type="checkbox" id="chkJugadasAll" title="Seleccionar / deseleccionar todas las visibles">
                     </th>
-                    <th>Fecha Sorteo</th>
-                    <th>Lotería</th>
-                    <th>Número</th>
-                    <th>Signo</th>
-                    <th>Valor</th>
-                    <th>Origen</th>
-                    <th>Resultado Real</th>
-                    <th>Acierto</th>
-                    <th>Creado el</th>
+                    <th class="sortable-th" data-jug-sort="fecha_sorteo" style="cursor:pointer;white-space:nowrap;">Fecha Sorteo <span class="sort-icon">↓</span></th>
+                    <th class="sortable-th" data-jug-sort="loteria" style="cursor:pointer;white-space:nowrap;">Lotería <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="numero" style="cursor:pointer;white-space:nowrap;">Número <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="signo" style="cursor:pointer;white-space:nowrap;">Signo <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="valor" style="cursor:pointer;white-space:nowrap;">Valor <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="origen" style="cursor:pointer;white-space:nowrap;">Origen <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="real" style="cursor:pointer;white-space:nowrap;">Resultado Real <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="acierto" style="cursor:pointer;white-space:nowrap;">Acierto <span class="sort-icon">↕</span></th>
+                    <th class="sortable-th" data-jug-sort="created_at" style="cursor:pointer;white-space:nowrap;">Creado el <span class="sort-icon">↕</span></th>
                     <th style="text-align:center;">Acción</th>
                   </tr>
                 </thead>
                 <tbody id="tbodyMisJugadas"></tbody>
+                <tfoot id="tfootMisJugadas"></tfoot>
               </table>
             </div>
           </div>
@@ -2967,9 +3018,10 @@
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
             <label for="modalJugadaValor" class="astro-field-label" style="margin:0;">Valor de apuesta (COP)</label>
-            <div style="display:flex;gap:0.3rem;">
+            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
               <button type="button" class="btn-action jug-val-chip" data-jug-val="500">$500</button>
               <button type="button" class="btn-action jug-val-chip" data-jug-val="1000">$1.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-jug-val="1500">$1.500</button>
               <button type="button" class="btn-action jug-val-chip" data-jug-val="2000">$2.000</button>
               <button type="button" class="btn-action jug-val-chip" data-jug-val="5000">$5.000</button>
             </div>
@@ -3067,6 +3119,122 @@
     </div>
   </div>
 
+  <!-- Modal para copiar una jugada o un bloque seleccionado (fecha anterior/actual) a una fecha posterior -->
+  <div id="modalCopiarJugadas" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalCopiarTitle">
+    <div class="astro-modal-card" style="max-width:540px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalCopiarTitle" style="font-size:1.08rem;font-weight:800;">📋 Copiar a Fecha Posterior</h3>
+          <p id="modalCopiarSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Copia registros anteriores o actuales hacia una fecha posterior conservando sus datos.
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalCopiar" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formCopiarJugadas" class="astro-modal-body">
+        <div id="modalCopiarAviso" style="display:none;font-size:0.76rem;color:var(--accent-amber);background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:var(--radius-sm);padding:0.5rem 0.65rem;"></div>
+
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalCopiarFecha" class="astro-field-label">Fecha destino (posterior)</label>
+            <input type="date" id="modalCopiarFecha" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;" required>
+          </div>
+          <div>
+            <label for="modalCopiarLoteria" class="astro-field-label">Lotería destino</label>
+            <select id="modalCopiarLoteria" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;">
+              <option value="">Conservar lotería original</option>
+              <option value="luna">🌙 Astro Luna</option>
+              <option value="sol">☀️ Astro Sol</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalCopiarSigno" class="astro-field-label">Signo</label>
+            <select id="modalCopiarSigno" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;">
+              <option value="">Conservar signo original</option>
+              <option value="TODOS">TODOS</option>
+              <option value="Aries">Aries</option>
+              <option value="Tauro">Tauro</option>
+              <option value="Geminis">Geminis</option>
+              <option value="Cancer">Cancer</option>
+              <option value="Leo">Leo</option>
+              <option value="Virgo">Virgo</option>
+              <option value="Libra">Libra</option>
+              <option value="Escorpion">Escorpion</option>
+              <option value="Sagitario">Sagitario</option>
+              <option value="Capricornio">Capricornio</option>
+              <option value="Acuario">Acuario</option>
+              <option value="Piscis">Piscis</option>
+            </select>
+          </div>
+          <div>
+            <label for="modalCopiarValor" class="astro-field-label">Valor (opcional · COP)</label>
+            <input type="number" id="modalCopiarValor" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;font-family:var(--font-mono);" placeholder="Conservar original" min="100" max="10000000" step="100">
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Jugadas a copiar (clic en × para quitar)</span>
+            <span id="modalCopiarCountBadge" class="badge badge-info" style="font-size:0.7rem;">0 jugadas</span>
+          </div>
+          <div id="modalCopiarChips" class="lote-chips-wrap"></div>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalCopiar" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarCopiarJugadas" class="btn-action primary">📋 Copiar a Fecha Posterior</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para cambiar el valor (precio de apuesta) a múltiples jugadas seleccionadas -->
+  <div id="modalCambiarValorLote" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalValorLoteTitle">
+    <div class="astro-modal-card" style="max-width:460px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalValorLoteTitle" style="font-size:1.08rem;font-weight:800;">💰 Cambiar Valor en Lote</h3>
+          <p id="modalValorLoteSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Aplica el mismo precio de apuesta a las jugadas seleccionadas.
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalValorLote" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formCambiarValorLote" class="astro-modal-body">
+        <div id="modalValorLoteAviso" style="display:none;font-size:0.76rem;color:var(--accent-amber);background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:var(--radius-sm);padding:0.5rem 0.65rem;"></div>
+
+        <div>
+          <label class="astro-field-label" style="margin-bottom:0.4rem;">Precios sugeridos (clic rápido)</label>
+          <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:0.45rem;">
+            <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="500" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$500</button>
+            <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="1000" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$1.000</button>
+            <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="1500" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$1.500</button>
+            <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="2000" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$2.000</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="modalValorLoteInput" class="astro-field-label">Nuevo valor por jugada (COP)</label>
+          <input type="number" id="modalValorLoteInput" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.95rem;font-family:var(--font-mono);font-weight:700;" value="1000" min="100" max="10000000" step="100" required>
+        </div>
+
+        <div id="modalValorLotePreview" class="astro-modal-txt-preview">
+          Total estimado: <strong>$0</strong>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalValorLote" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarValorLote" class="btn-action primary">💰 Aplicar Nuevo Valor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Menú rápido flotante al hacer clic en cualquier número -->
   <div id="numberActionPopover" class="number-popover" style="display:none;" role="menu"></div>
 
@@ -3082,7 +3250,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261206"></script>
+  <script src="js/app.js?v=20261206j"></script>
 </body>
 </html>
 

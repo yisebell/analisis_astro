@@ -28,6 +28,9 @@ from api.security import (
 )
 from core.data_exporter import construir_dataset_memoria
 from core.db import (
+    actualizar_jugada_usuario,
+    actualizar_valor_jugadas_lote,
+    copiar_jugadas_usuario,
     crear_jugada_usuario,
     crear_jugadas_lote,
     eliminar_jugada_usuario,
@@ -103,6 +106,25 @@ class JugadaCreatePayload(BaseModel):
     signo: str = Field(default="TODOS", min_length=2, max_length=20)
     valor: int = Field(default=1000, ge=100, le=10_000_000)
     origen: str = Field(default="Manual", max_length=80)
+
+
+class JugadaUpdatePayload(BaseModel):
+    numero: str = Field(..., pattern=r"^\d{4}$")
+    signo: str = Field(..., min_length=2, max_length=20)
+    valor: int = Field(..., ge=100, le=10_000_000)
+
+
+class JugadasCopiarPayload(BaseModel):
+    ids: List[str] = Field(..., min_length=1, max_length=200)
+    fecha_destino: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    loteria: Optional[str] = Field(default=None, pattern="^(luna|sol)$")
+    signo: Optional[str] = Field(default=None, min_length=2, max_length=20)
+    valor: Optional[int] = Field(default=None, ge=100, le=10_000_000)
+
+
+class JugadasValorLotePayload(BaseModel):
+    ids: List[str] = Field(..., min_length=1, max_length=500)
+    valor: int = Field(..., ge=100, le=10_000_000)
 
 
 class JugadasDeletePayload(BaseModel):
@@ -232,7 +254,8 @@ def api_post_jugada(
             valor=payload.valor,
             origen=payload.origen,
         )
-        return {"ok": True, "jugada": creada}
+        duplicada = bool(creada.pop("duplicada", False))
+        return {"ok": True, "jugada": creada, "duplicada": duplicada}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -247,7 +270,87 @@ def api_post_jugadas_lote(
     try:
         items = [j.model_dump() for j in payload.jugadas]
         creadas = crear_jugadas_lote(user.id, items)
-        return {"ok": True, "jugadas": creadas, "total": len(creadas)}
+        omitidas = max(0, len(items) - len(creadas))
+        return {"ok": True, "jugadas": creadas, "total": len(creadas), "omitidas": omitidas}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/jugadas/copiar")
+@limiter.limit("30/minute")
+def api_post_copiar_jugadas(
+    request: Request,
+    payload: JugadasCopiarPayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        copiadas = copiar_jugadas_usuario(
+            user_id=user.id,
+            ids=payload.ids,
+            fecha_destino=payload.fecha_destino,
+            loteria=payload.loteria,
+            signo=payload.signo,
+            valor=payload.valor,
+        )
+        ids_unicos = len({str(i).strip() for i in payload.ids if str(i).strip()})
+        omitidas = max(0, ids_unicos - len(copiadas))
+        return {"ok": True, "jugadas": copiadas, "total": len(copiadas), "omitidas": omitidas}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/jugadas/actualizar_valor_lote")
+@limiter.limit("30/minute")
+def api_post_actualizar_valor_lote(
+    request: Request,
+    payload: JugadasValorLotePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        actualizadas, omitidas = actualizar_valor_jugadas_lote(
+            user_id=user.id,
+            ids=payload.ids,
+            valor=payload.valor,
+        )
+        return {
+            "ok": True,
+            "jugadas": actualizadas,
+            "total": len(actualizadas),
+            "omitidas": omitidas,
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.put("/api/jugadas/{jugada_id}")
+@limiter.limit("60/minute")
+def api_put_jugada(
+    request: Request,
+    jugada_id: str,
+    payload: JugadaUpdatePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        actualizada = actualizar_jugada_usuario(
+            user_id=user.id,
+            jugada_id=jugada_id,
+            numero=payload.numero,
+            signo=payload.signo,
+            valor=payload.valor,
+        )
+        return {"ok": True, "jugada": actualizada}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 

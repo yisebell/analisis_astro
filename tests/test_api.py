@@ -62,6 +62,9 @@ def test_protected_endpoints_reject_unauthenticated():
         ("GET", "/api/jugadas"),
         ("POST", "/api/jugadas"),
         ("POST", "/api/jugadas/lote"),
+        ("POST", "/api/jugadas/copiar"),
+        ("POST", "/api/jugadas/actualizar_valor_lote"),
+        ("PUT", "/api/jugadas/00000000-0000-0000-0000-000000000000"),
         ("DELETE", "/api/jugadas/00000000-0000-0000-0000-000000000000"),
         ("POST", "/api/jugadas/eliminar_lote"),
         ("GET", "/api/exportar_excel"),
@@ -285,6 +288,603 @@ def test_jugadas_crud_endpoints(monkeypatch):
     assert res_create_lote.status_code == 200
     assert res_create_lote.json()["ok"] is True
     assert res_create_lote.json()["total"] == 2
+
+
+def test_jugadas_update_only_current_or_future_dates(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    rows = {
+        "past-id": {
+            "id": "past-id",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-05",
+            "numero": "1234",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-05T10:00:00Z",
+        },
+        "today-id": {
+            "id": "today-id",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-06",
+            "numero": "1234",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-06T10:00:00Z",
+        },
+        "future-id": {
+            "id": "future-id",
+            "user_id": "user-123",
+            "loteria": "sol",
+            "fecha_sorteo": "2026-12-08",
+            "numero": "5678",
+            "signo": "Aries",
+            "valor": 2000,
+            "origen": "Predictor Mixto",
+            "created_at": "2026-12-06T11:00:00Z",
+        },
+    }
+
+    class DummyQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._filters = {}
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._filters[col] = list(vals)
+            return self
+
+        def limit(self, _):
+            return self
+
+        def execute(self):
+            jid = self._filters.get("id")
+            uid = self._filters.get("user_id")
+            rec = rows.get(jid)
+            if not rec or rec["user_id"] != uid:
+                return SimpleNamespace(data=[])
+            if self._mode == "update":
+                rec.update(self._payload)
+            return SimpleNamespace(data=[dict(rec)])
+
+    class DummyClient:
+        def table(self, name):
+            assert name == "jugadas_usuario"
+            return DummyQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: DummyClient())
+    monkeypatch.setattr(db_mod, "_fecha_hoy_colombia_iso", lambda: "2026-12-06")
+
+    # Fecha pasada -> bloqueada con 403
+    res_past = client.put(
+        "/api/jugadas/past-id",
+        headers=headers,
+        json={"numero": "9999", "signo": "Leo", "valor": 3000},
+    )
+    assert res_past.status_code == 403
+    assert rows["past-id"]["numero"] == "1234"
+
+    # Fecha actual -> permitida (200)
+    res_today = client.put(
+        "/api/jugadas/today-id",
+        headers=headers,
+        json={"numero": "4321", "signo": "Virgo", "valor": 2500},
+    )
+    assert res_today.status_code == 200
+    body_today = res_today.json()
+    assert body_today["ok"] is True
+    assert body_today["jugada"]["numero"] == "4321"
+    assert body_today["jugada"]["signo"] == "Virgo"
+    assert body_today["jugada"]["valor"] == 2500
+    assert body_today["jugada"]["fecha_sorteo"] == "2026-12-06"
+    assert body_today["jugada"]["loteria"] == "luna"
+
+    # Fecha posterior -> permitida (200)
+    res_future = client.put(
+        "/api/jugadas/future-id",
+        headers=headers,
+        json={"numero": "0042", "signo": "TODOS", "valor": 5000},
+    )
+    assert res_future.status_code == 200
+    assert res_future.json()["jugada"]["numero"] == "0042"
+    assert res_future.json()["jugada"]["signo"] == "TODOS"
+    assert res_future.json()["jugada"]["valor"] == 5000
+
+    # Registro inexistente -> 404
+    res_404 = client.put(
+        "/api/jugadas/no-existe",
+        headers=headers,
+        json={"numero": "1111", "signo": "TODOS", "valor": 1000},
+    )
+    assert res_404.status_code == 404
+
+    # Número inválido -> 422
+    res_422 = client.put(
+        "/api/jugadas/today-id",
+        headers=headers,
+        json={"numero": "12", "signo": "TODOS", "valor": 1000},
+    )
+    assert res_422.status_code == 422
+
+
+def test_jugadas_copy_single_and_block_to_posterior_date(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    rows = {
+        "past-id": {
+            "id": "past-id",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-04",
+            "numero": "1234",
+            "signo": "Leo",
+            "valor": 1500,
+            "origen": "Manual",
+            "created_at": "2026-12-04T10:00:00Z",
+        },
+        "today-id": {
+            "id": "today-id",
+            "user_id": "user-123",
+            "loteria": "sol",
+            "fecha_sorteo": "2026-12-06",
+            "numero": "5678",
+            "signo": "TODOS",
+            "valor": 2000,
+            "origen": "Predictor Mixto",
+            "created_at": "2026-12-06T09:00:00Z",
+        },
+        "future-id": {
+            "id": "future-id",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-09",
+            "numero": "9012",
+            "signo": "Virgo",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-06T11:00:00Z",
+        },
+    }
+    inserted_batches = []
+
+    class DummyQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._eq = {}
+            self._in = {}
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def insert(self, payload):
+            self._mode = "insert"
+            self._payload = payload
+            return self
+
+        def eq(self, col, val):
+            self._eq[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._in[col] = list(vals)
+            return self
+
+        def execute(self):
+            if self._mode == "select":
+                uid = self._eq.get("user_id")
+                ids = self._in.get("id", [])
+                data = [dict(rows[i]) for i in ids if i in rows and rows[i]["user_id"] == uid]
+                return SimpleNamespace(data=data)
+            out = []
+            for idx, item in enumerate(self._payload):
+                rec = dict(item)
+                rec["id"] = f"copy-{len(inserted_batches)}-{idx}"
+                rec["created_at"] = "2026-12-06T12:00:00Z"
+                out.append(rec)
+            inserted_batches.append(out)
+            return SimpleNamespace(data=out)
+
+    class DummyClient:
+        def table(self, name):
+            assert name == "jugadas_usuario"
+            return DummyQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: DummyClient())
+    monkeypatch.setattr(db_mod, "_fecha_hoy_colombia_iso", lambda: "2026-12-06")
+
+    # 1. Registro pasado copiado a fecha actual (posterior a 2026-12-04 y >= hoy) -> OK
+    res_past_to_today = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["past-id"], "fecha_destino": "2026-12-06"},
+    )
+    assert res_past_to_today.status_code == 200
+    b1 = res_past_to_today.json()
+    assert b1["total"] == 1
+    assert b1["jugadas"][0]["numero"] == "1234"
+    assert b1["jugadas"][0]["signo"] == "Leo"
+    assert b1["jugadas"][0]["valor"] == 1500
+    assert b1["jugadas"][0]["loteria"] == "luna"
+    assert b1["jugadas"][0]["fecha_sorteo"] == "2026-12-06"
+
+    # 2. Registro pasado copiado a una fecha pasada (2026-12-05 < hoy) -> 403
+    res_past_dest = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["past-id"], "fecha_destino": "2026-12-05"},
+    )
+    assert res_past_dest.status_code == 403
+
+    # 3. Registro de hoy copiado al mismo día hoy (no es posterior) -> 403
+    res_same_day = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["today-id"], "fecha_destino": "2026-12-06"},
+    )
+    assert res_same_day.status_code == 403
+
+    # 4. Bloque mixto (pasado + hoy) copiado a fecha posterior (2026-12-07) -> OK conservando cada registro
+    res_block = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["past-id", "today-id"], "fecha_destino": "2026-12-07"},
+    )
+    assert res_block.status_code == 200
+    bb = res_block.json()
+    assert bb["total"] == 2
+    assert [j["numero"] for j in bb["jugadas"]] == ["1234", "5678"]
+    assert [j["loteria"] for j in bb["jugadas"]] == ["luna", "sol"]
+    assert [j["signo"] for j in bb["jugadas"]] == ["Leo", "TODOS"]
+    assert [j["valor"] for j in bb["jugadas"]] == [1500, 2000]
+    assert all(j["fecha_sorteo"] == "2026-12-07" for j in bb["jugadas"])
+
+    # 5. Bloque con override opcional de lotería y valor -> OK
+    res_override = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["past-id", "today-id"], "fecha_destino": "2026-12-08", "loteria": "luna", "valor": 3000},
+    )
+    assert res_override.status_code == 200
+    bo = res_override.json()
+    assert all(j["loteria"] == "luna" and j["valor"] == 3000 for j in bo["jugadas"])
+
+    # 6. Registro futuro (> hoy) NO permitido para copiar -> 403
+    res_future_src = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": ["future-id"], "fecha_destino": "2026-12-10"},
+    )
+    assert res_future_src.status_code == 403
+
+
+def test_jugadas_deduplication_single_lote_copy_and_edit(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    table_rows = []
+    seq = {"n": 0}
+
+    class FullDummyQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._eq = {}
+            self._in = {}
+            self._limit = None
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def insert(self, payload):
+            self._mode = "insert"
+            self._payload = payload
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col, val):
+            self._eq[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._in[col] = list(vals)
+            return self
+
+        def limit(self, n):
+            self._limit = n
+            return self
+
+        def _matches(self, r):
+            for k, v in self._eq.items():
+                if r.get(k) != v:
+                    return False
+            for k, vals in self._in.items():
+                if r.get(k) not in vals:
+                    return False
+            return True
+
+        def execute(self):
+            if self._mode == "select":
+                res = [dict(r) for r in table_rows if self._matches(r)]
+                if self._limit is not None:
+                    res = res[:self._limit]
+                return SimpleNamespace(data=res)
+            if self._mode == "insert":
+                items = self._payload if isinstance(self._payload, list) else [self._payload]
+                out = []
+                for it in items:
+                    seq["n"] += 1
+                    rec = dict(it)
+                    rec["id"] = f"jid-{seq['n']}"
+                    rec["created_at"] = "2026-12-06T12:00:00Z"
+                    table_rows.append(rec)
+                    out.append(dict(rec))
+                return SimpleNamespace(data=out)
+            if self._mode == "update":
+                out = []
+                for r in table_rows:
+                    if self._matches(r):
+                        r.update(self._payload)
+                        out.append(dict(r))
+                return SimpleNamespace(data=out)
+            return SimpleNamespace(data=[])
+
+    class FullDummyClient:
+        def table(self, name):
+            assert name == "jugadas_usuario"
+            return FullDummyQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: FullDummyClient())
+    monkeypatch.setattr(db_mod, "_fecha_hoy_colombia_iso", lambda: "2026-12-06")
+
+    # 1. Crear jugada individual -> se inserta
+    r1 = client.post(
+        "/api/jugadas",
+        headers=headers,
+        json={"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "1234", "signo": "TODOS", "valor": 1000},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["duplicada"] is False
+    assert len(table_rows) == 1
+
+    # 2. Volver a enviar exactamente la misma jugada para esa fecha -> NO se duplica
+    r1_dup = client.post(
+        "/api/jugadas",
+        headers=headers,
+        json={"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "1234", "signo": "TODOS", "valor": 2000},
+    )
+    assert r1_dup.status_code == 200
+    assert r1_dup.json()["duplicada"] is True
+    assert len(table_rows) == 1
+
+    # 3. Mismo número y fecha pero distinto signo (Leo) -> sí se permite (son apuestas distintas)
+    r1_sig = client.post(
+        "/api/jugadas",
+        headers=headers,
+        json={"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "1234", "signo": "Leo", "valor": 1000},
+    )
+    assert r1_sig.status_code == 200
+    assert r1_sig.json()["duplicada"] is False
+    assert len(table_rows) == 2
+
+    # 4. Enviar un bloque con: 1 ya existente (1234 TODOS), 1 repetida dentro del mismo bloque (5678 TODOS x2) y 1 nueva (9999 TODOS)
+    r_lote = client.post(
+        "/api/jugadas/lote",
+        headers=headers,
+        json={
+            "jugadas": [
+                {"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "1234", "signo": "TODOS", "valor": 1000},
+                {"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "5678", "signo": "TODOS", "valor": 1000},
+                {"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "5678", "signo": "TODOS", "valor": 1000},
+                {"loteria": "luna", "fecha_sorteo": "2026-12-06", "numero": "9999", "signo": "TODOS", "valor": 1000},
+            ]
+        },
+    )
+    assert r_lote.status_code == 200
+    body_lote = r_lote.json()
+    assert body_lote["total"] == 2
+    assert body_lote["omitidas"] == 2
+    assert [j["numero"] for j in body_lote["jugadas"]] == ["5678", "9999"]
+    assert len(table_rows) == 4
+
+    # 5. Copiar a fecha posterior 2 veces -> segunda vez omite todas sin duplicar
+    id_1234 = table_rows[0]["id"]
+    id_5678 = table_rows[2]["id"]
+    r_copy1 = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": [id_1234, id_5678], "fecha_destino": "2026-12-07"},
+    )
+    assert r_copy1.status_code == 200
+    assert r_copy1.json()["total"] == 2
+    assert r_copy1.json()["omitidas"] == 0
+    assert len(table_rows) == 6
+
+    r_copy2 = client.post(
+        "/api/jugadas/copiar",
+        headers=headers,
+        json={"ids": [id_1234, id_5678], "fecha_destino": "2026-12-07"},
+    )
+    assert r_copy2.status_code == 200
+    assert r_copy2.json()["total"] == 0
+    assert r_copy2.json()["omitidas"] == 2
+    assert len(table_rows) == 6
+
+    # 6. Editar jugada 5678 para intentar ponerle 1234 TODOS en la misma fecha -> 422 (evita duplicado)
+    r_edit_dup = client.put(
+        f"/api/jugadas/{id_5678}",
+        headers=headers,
+        json={"numero": "1234", "signo": "TODOS", "valor": 2000},
+    )
+    assert r_edit_dup.status_code == 422
+
+    # 7. Editar solo el valor de 5678 TODOS -> 200 (mismo registro, no es duplicado)
+    r_edit_ok = client.put(
+        f"/api/jugadas/{id_5678}",
+        headers=headers,
+        json={"numero": "5678", "signo": "TODOS", "valor": 3000},
+    )
+    assert r_edit_ok.status_code == 200
+    assert r_edit_ok.json()["jugada"]["valor"] == 3000
+
+
+def test_jugadas_bulk_update_valor(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    rows = [
+        {
+            "id": "j-past",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-05",
+            "numero": "1111",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-05T10:00:00Z",
+        },
+        {
+            "id": "j-today",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-06",
+            "numero": "2222",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-06T10:00:00Z",
+        },
+        {
+            "id": "j-future",
+            "user_id": "user-123",
+            "loteria": "sol",
+            "fecha_sorteo": "2026-12-07",
+            "numero": "3333",
+            "signo": "Leo",
+            "valor": 1000,
+            "origen": "Mixto",
+            "created_at": "2026-12-06T11:00:00Z",
+        },
+    ]
+
+    class BulkQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._eq = {}
+            self._in = {}
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col, val):
+            self._eq[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._in[col] = list(vals)
+            return self
+
+        def _match(self, r):
+            for k, v in self._eq.items():
+                if r.get(k) != v:
+                    return False
+            for k, vals in self._in.items():
+                if r.get(k) not in vals:
+                    return False
+            return True
+
+        def execute(self):
+            matched = [r for r in rows if self._match(r)]
+            if self._mode == "update":
+                for r in matched:
+                    r.update(self._payload)
+            return SimpleNamespace(data=[dict(r) for r in matched])
+
+    class BulkClient:
+        def table(self, name):
+            assert name == "jugadas_usuario"
+            return BulkQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: BulkClient())
+    monkeypatch.setattr(db_mod, "_fecha_hoy_colombia_iso", lambda: "2026-12-06")
+
+    # 1. Solo fecha pasada -> 403
+    r_past = client.post(
+        "/api/jugadas/actualizar_valor_lote",
+        headers=headers,
+        json={"ids": ["j-past"], "valor": 1500},
+    )
+    assert r_past.status_code == 403
+    assert rows[0]["valor"] == 1000
+
+    # 2. Mezcla (pasada + hoy + futura) -> actualiza solo hoy y futura a $1.500 y omite la pasada
+    r_mix = client.post(
+        "/api/jugadas/actualizar_valor_lote",
+        headers=headers,
+        json={"ids": ["j-past", "j-today", "j-future"], "valor": 1500},
+    )
+    assert r_mix.status_code == 200
+    body = r_mix.json()
+    assert body["ok"] is True
+    assert body["total"] == 2
+    assert body["omitidas"] == 1
+    assert rows[0]["valor"] == 1000
+    assert rows[1]["valor"] == 1500
+    assert rows[2]["valor"] == 1500
+
+    # 3. Valor fuera de rango -> 422
+    r_bad = client.post(
+        "/api/jugadas/actualizar_valor_lote",
+        headers=headers,
+        json={"ids": ["j-today"], "valor": 50},
+    )
+    assert r_bad.status_code == 422
+
+
+
+
 
 
 

@@ -22,7 +22,13 @@ def main():
         webbrowser.open(url)
 
     threading.Thread(target=abrir_navegador, daemon=True).start()
-    uvicorn.run("api.main:app", host="127.0.0.1", port=port, reload=False)
+    uvicorn.run(
+        "api.main:app",
+        host="127.0.0.1",
+        port=port,
+        reload=True,
+        reload_dirs=["api", "core"],
+    )
 
 
 if __name__ == "__main__":
