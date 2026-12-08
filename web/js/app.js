@@ -1743,7 +1743,7 @@
     return merged;
   }
 
-  async function cargarDatos() {
+  async function cargarDatos(opts = {}) {
     mostrarToast('Cargando registros históricos desde Supabase...', 'info');
     try {
       const res = await apiFetch(`/api/datos?t=${Date.now()}`, { cache: 'no-store' });
@@ -1788,6 +1788,9 @@
     }
 
     recalcularYRenderizar();
+    setTimeout(() => {
+      evaluarYMostrarAciertosUltimos(Boolean(opts && opts.forzarPanelAciertos));
+    }, 90);
     await cargarListaPredeterminadaEvaluador(false);
     cargarJugadasUsuario(true);
     mostrarToast('Datos cargados exitosamente', 'success');
@@ -9690,6 +9693,471 @@
   }
 
   // ============================================================================
+  // PANEL CERRABLE DE ACIERTOS 4C / 3C DIRECTAS EN EL ÚLTIMO RESULTADO
+  // ============================================================================
+
+  function normSignoAcierto(s) {
+    return String(s || '')
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace('ESCORPIO', 'ESCORPION')
+      .replace('ESCORPIONN', 'ESCORPION');
+  }
+
+  function evaluarAciertosPredictoresParaLoteria(loteria, arr, otra, incluirAdaptativo = false) {
+    if (!Array.isArray(arr) || arr.length < 35) return null;
+    const Engine = window.AstroEngine;
+    if (!Engine) return null;
+
+    const real = arr[0];
+    const base = arr[1];
+    const realNum = String(real.n || '').padStart(4, '0').slice(0, 4);
+    const baseNum = String(base.n || '').padStart(4, '0').slice(0, 4);
+    const realSigNorm = normSignoAcierto(real.s);
+
+    const hits = [];
+    const vistos = new Set();
+
+    const registrarSiAcierto = (numRaw, signo, predictor, bloque, tabId, modo, rank) => {
+      const num = String(numRaw || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+      if (num.length !== 4) return;
+      const es4C = num === realNum;
+      const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
+      if (!es4C && !es3C) return;
+
+      const sigNorm = normSignoAcierto(signo);
+      const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
+      const clave = `${tabId}|${modo}|${bloque}|${num}|${es4C ? '4' : '3'}|${esSigno ? 'S' : ''}`;
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+
+      hits.push({
+        loteria,
+        numero: num,
+        signo: signo || '',
+        es4C,
+        es3C,
+        esSigno,
+        predictor,
+        bloque,
+        tabId,
+        modo: modo || 'numeros',
+        rank: rank || 1
+      });
+    };
+
+    const sinFuga = arr.slice(1);
+    const serieB10All = Engine.construirSerieBase10(arr);
+    const sinFugaB10 = serieB10All.slice(1);
+    const proyB10 = (db10Num) => Engine.sumarDB10ANumero(baseNum, db10Num);
+
+    // 1. Predictor Mixto de Alta Probabilidad (Normal × Base 10)
+    try {
+      if (window.AstroMixto && typeof window.AstroMixto.compute === 'function') {
+        const mix = window.AstroMixto.compute(arr, { targetIdx: 1, loteria, otra, signoModo: '8x_top' });
+        if (mix) {
+          (mix.bloque1 || []).forEach(it =>
+            registrarSiAcierto(it.numero, 'TODOS', 'Predictor Mixto', `Bloque 1 Consenso #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque2 || []).forEach(it =>
+            registrarSiAcierto(it.numero, 'TODOS', 'Predictor Mixto', `Bloque 2 Base 10 #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque3_8x || []).forEach(it =>
+            registrarSiAcierto(it.numero, it.signo, 'Predictor Mixto', `Bloque 3 Directo (8×) #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque3_2x4 || []).forEach(it =>
+            registrarSiAcierto(it.numero, it.signo, 'Predictor Mixto', `Bloque 3 Estrella (2×4) #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('Error auditando AstroMixto:', err);
+    }
+
+    // 2. Predictor Secuencial (Estrella+Alt, 8 Números de Oro, Fusión N×B10) — Normal & Base 10
+    try {
+      const secN = Engine.computePredictorSecuencial(arr, 1, 7);
+      if (secN && secN.consolidado) {
+        registrarSiAcierto(secN.consolidado.numeroEstrella, '', 'Secuencial', 'Pronóstico Estrella', 'secuencial', 'numeros', 1);
+        (secN.consolidado.alternativos || []).forEach((n, i) =>
+          registrarSiAcierto(n, '', 'Secuencial', `Alternativo #${i + 1}`, 'secuencial', 'numeros', i + 2)
+        );
+      }
+      const secB = Engine.computePredictorSecuencial(serieB10All, 1, 7);
+      if (secB && secB.consolidado) {
+        registrarSiAcierto(proyB10(secB.consolidado.numeroEstrella), '', 'Secuencial (B10)', 'Estrella Base 10', 'secuencial', 'base10', 1);
+        (secB.consolidado.alternativos || []).forEach((n, i) =>
+          registrarSiAcierto(proyB10(n), '', 'Secuencial (B10)', `Alternativo B10 #${i + 1}`, 'secuencial', 'base10', i + 2)
+        );
+      }
+      const oroN = Engine.computeConvergenciaEntropica(arr, 1) || [];
+      oroN.forEach((it, i) =>
+        registrarSiAcierto(it.numero, it.signo, 'Secuencial Oro', `8 Números de Oro #${i + 1}`, 'secuencial', 'numeros', i + 1)
+      );
+      const oroB = Engine.computeConvergenciaEntropica(serieB10All, 1) || [];
+      oroB.forEach((it, i) =>
+        registrarSiAcierto(proyB10(it.numero), it.signo, 'Secuencial Oro (B10)', `8 Números de Oro B10 #${i + 1}`, 'secuencial', 'base10', i + 1)
+      );
+      const fus = Engine.computeFusionSecuencialNormalYBase10(arr, 1);
+      if (fus && Array.isArray(fus.items)) {
+        fus.items.forEach(it =>
+          registrarSiAcierto(it.numero, it.signo, 'Secuencial Fusión', `Fusión Normal×B10 #${it.rank}`, 'secuencial', 'base10', it.rank)
+        );
+      }
+    } catch (err) {
+      console.warn('Error auditando Secuencial:', err);
+    }
+
+    // 3. Predictor Polinómico (5 Fórmulas F1–F5 + Consenso) — Normal & Base 10
+    try {
+      if (window.AstroPolynomial && typeof window.AstroPolynomial.evaluarVentana === 'function') {
+        const polyN = window.AstroPolynomial.evaluarVentana(arr, 1, 5, true);
+        if (polyN) {
+          (polyN.predicciones || []).forEach((p, i) =>
+            registrarSiAcierto(p.numero, '', 'Polinómico', `${p.code} ${p.nombre}`, 'polinomico', 'numeros', i + 1)
+          );
+          if (polyN.numeroConsenso) {
+            registrarSiAcierto(polyN.numeroConsenso, '', 'Polinómico', 'Consenso F1–F5', 'polinomico', 'numeros', 1);
+          }
+        }
+        const polyB = window.AstroPolynomial.evaluarVentana(serieB10All, 1, 5, true);
+        if (polyB) {
+          (polyB.predicciones || []).forEach((p, i) =>
+            registrarSiAcierto(proyB10(p.numero), '', 'Polinómico (B10)', `${p.code} Base 10`, 'polinomico', 'base10', i + 1)
+          );
+          if (polyB.numeroConsenso) {
+            registrarSiAcierto(proyB10(polyB.numeroConsenso), '', 'Polinómico (B10)', 'Consenso Base 10', 'polinomico', 'base10', 1);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Error auditando Polinómico:', err);
+    }
+
+    // 4. Pronósticos IA (Super Combinaciones Top 5 & Proyecciones 4C) — Normal & Base 10
+    try {
+      const iaN = Engine.computePronosticos(sinFuga) || [];
+      iaN.slice(0, 8).forEach((p, i) =>
+        registrarSiAcierto(p.num, '', 'Pronósticos IA', `Proyección 4C #${i + 1}`, 'pronosticos', 'numeros', i + 1)
+      );
+      const iaB = Engine.computePronosticos(sinFugaB10) || [];
+      iaB.slice(0, 8).forEach((p, i) =>
+        registrarSiAcierto(proyB10(p.num), '', 'Pronósticos IA (B10)', `Proyección 4C B10 #${i + 1}`, 'pronosticos', 'base10', i + 1)
+      );
+      const jevSig = Engine.computePronosticosJEVSignos(sinFuga) || [];
+      const top5N = (Engine.computeCombinacionesTop5(
+        sinFuga,
+        Engine.computePronosticosJEVPrimeras(sinFuga) || [],
+        Engine.computePronosticosJEV(sinFuga) || [],
+        jevSig
+      ) || []).slice(0, 5);
+      top5N.forEach((c, i) =>
+        registrarSiAcierto(c.numero, c.signo, 'Pronósticos IA', `Super Comb. Top #${i + 1}`, 'pronosticos', 'numeros', i + 1)
+      );
+      const top5B = (Engine.computeCombinacionesTop5(
+        sinFugaB10,
+        Engine.computePronosticosJEVPrimeras(sinFugaB10) || [],
+        Engine.computePronosticosJEV(sinFugaB10) || [],
+        jevSig
+      ) || []).slice(0, 5);
+      top5B.forEach((c, i) =>
+        registrarSiAcierto(proyB10(c.numero), c.signo, 'Pronósticos IA (B10)', `Super Comb. B10 #${i + 1}`, 'pronosticos', 'base10', i + 1)
+      );
+    } catch (err) {
+      console.warn('Error auditando Pronósticos IA:', err);
+    }
+
+    // 5. Predictor Adaptativo (Estrella + Top 8 4C) — se ejecuta en fase 2 asíncrona para no bloquear la UI
+    if (incluirAdaptativo) {
+      try {
+        if (window.AstroAdaptive && typeof window.AstroAdaptive.compute === 'function' && arr.length >= 65) {
+          const adpN = window.AstroAdaptive.compute(arr, { targetIdx: 1, loteria, otra, horizonte: 7 });
+          if (adpN) {
+            const topSig = adpN.signo && adpN.signo.ranking && adpN.signo.ranking[0] ? adpN.signo.ranking[0].signo : '';
+            registrarSiAcierto(adpN.numeroEstrella, topSig, 'Adaptativo', 'Estrella 10 Expertos', 'adaptativo', 'numeros', 1);
+            (adpN.top4C || []).slice(0, 8).forEach((it, i) =>
+              registrarSiAcierto(it.numero, it.signoSugerido || '', 'Adaptativo', `Top 8 4C #${i + 1}`, 'adaptativo', 'numeros', i + 1)
+            );
+          }
+          const adpB = window.AstroAdaptive.compute(serieB10All, { targetIdx: 1, loteria, otra: null, horizonte: 7 });
+          if (adpB) {
+            registrarSiAcierto(proyB10(adpB.numeroEstrella), '', 'Adaptativo (B10)', 'Estrella Base 10', 'adaptativo', 'base10', 1);
+            (adpB.top4C || []).slice(0, 8).forEach((it, i) =>
+              registrarSiAcierto(proyB10(it.numero), '', 'Adaptativo (B10)', `Top 8 Base 10 #${i + 1}`, 'adaptativo', 'base10', i + 1)
+            );
+          }
+        }
+      } catch (err) {
+        console.warn('Error auditando Adaptativo:', err);
+      }
+    }
+
+    hits.sort((a, b) => {
+      const pa = (a.es4C ? 10 : 5) + (a.esSigno ? 2 : 0);
+      const pb = (b.es4C ? 10 : 5) + (b.esSigno ? 2 : 0);
+      if (pb !== pa) return pb - pa;
+      return (a.rank || 99) - (b.rank || 99);
+    });
+
+    return {
+      loteria,
+      nombreLoteria: loteria === 'luna' ? 'Astro Luna' : 'Astro Sol',
+      icono: loteria === 'luna' ? '🌙' : '☀️',
+      real: { n: realNum, s: real.s || '', f: real.f || '' },
+      base: { n: baseNum, f: base.f || '' },
+      hits
+    };
+  }
+
+  function evaluarAciertosAdaptativoSolo(loteria, arr, otra) {
+    if (!Array.isArray(arr) || arr.length < 65 || !window.AstroAdaptive || !window.AstroEngine) return [];
+    const Engine = window.AstroEngine;
+    const real = arr[0];
+    const base = arr[1];
+    const realNum = String(real.n || '').padStart(4, '0').slice(0, 4);
+    const baseNum = String(base.n || '').padStart(4, '0').slice(0, 4);
+    const realSigNorm = normSignoAcierto(real.s);
+    const serieB10All = Engine.construirSerieBase10(arr);
+    const proyB10 = (db10Num) => Engine.sumarDB10ANumero(baseNum, db10Num);
+    const out = [];
+    const check = (numRaw, signo, predictor, bloque, modo, rank) => {
+      const num = String(numRaw || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+      if (num.length !== 4) return;
+      const es4C = num === realNum;
+      const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
+      if (!es4C && !es3C) return;
+      const sigNorm = normSignoAcierto(signo);
+      const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
+      out.push({ loteria, numero: num, signo: signo || '', es4C, es3C, esSigno, predictor, bloque, tabId: 'adaptativo', modo, rank });
+    };
+    try {
+      const adpN = window.AstroAdaptive.compute(arr, { targetIdx: 1, loteria, otra, horizonte: 7 });
+      if (adpN) {
+        const topSig = adpN.signo && adpN.signo.ranking && adpN.signo.ranking[0] ? adpN.signo.ranking[0].signo : '';
+        check(adpN.numeroEstrella, topSig, 'Adaptativo', 'Estrella 10 Expertos', 'numeros', 1);
+        (adpN.top4C || []).slice(0, 8).forEach((it, i) => check(it.numero, it.signoSugerido || '', 'Adaptativo', `Top 8 4C #${i + 1}`, 'numeros', i + 1));
+      }
+      const adpB = window.AstroAdaptive.compute(serieB10All, { targetIdx: 1, loteria, otra: null, horizonte: 7 });
+      if (adpB) {
+        check(proyB10(adpB.numeroEstrella), '', 'Adaptativo (B10)', 'Estrella Base 10', 'base10', 1);
+        (adpB.top4C || []).slice(0, 8).forEach((it, i) => check(proyB10(it.numero), '', 'Adaptativo (B10)', `Top 8 Base 10 #${i + 1}`, 'base10', i + 1));
+      }
+    } catch (err) {
+      console.warn('Error en fase 2 Adaptativo:', err);
+    }
+    return out;
+  }
+
+  function renderPanelAciertosUltimosDOM(panel, gruposConAciertos, firmaActual) {
+    if (!gruposConAciertos.length) {
+      panel.style.display = 'none';
+      panel.innerHTML = '';
+      return;
+    }
+
+    try {
+      if (localStorage.getItem('astro_hits_banner_dismissed_sig') === firmaActual) {
+        panel.style.display = 'none';
+        return;
+      }
+    } catch (e) {}
+
+    let total4C = 0;
+    let total3C = 0;
+    gruposConAciertos.forEach(g => {
+      g.hits.forEach(h => {
+        if (h.es4C) total4C++;
+        else if (h.es3C) total3C++;
+      });
+    });
+
+    panel.classList.toggle('has-pleno4c', total4C > 0);
+    const tituloBanner = total4C > 0
+      ? '🏆 ¡PLENO DE 4 CIFRAS ACERTADO EN EL ÚLTIMO RESULTADO!'
+      : '🎯 ¡Acierto de 3 Cifras Directas en el Último Resultado!';
+
+    const gruposHtml = gruposConAciertos.map(g => {
+      const chipsHtml = g.hits.map(h => {
+        const numFormatted = h.es4C
+          ? `<span class="hit-match">${h.numero}</span>`
+          : `<span>${h.numero[0]}</span><span class="hit-match">${h.numero.slice(1, 4)}</span>`;
+        const tipoBadge = h.es4C
+          ? '<span class="badge badge-warning" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🏆 4C EXACTAS</span>'
+          : '<span class="badge badge-success" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🎯 3C DIRECTAS</span>';
+        const sigBadge = h.esSigno
+          ? `<span class="badge badge-primary" style="font-size:0.64rem;padding:0.12rem 0.4rem;">+ ${h.signo} ✓</span>`
+          : '';
+        const canJump = ['mixto', 'secuencial', 'polinomico', 'adaptativo', 'pronosticos'].includes(h.tabId);
+        return `
+          <div class="predictor-hit-chip ${h.es4C ? 'is-4c' : ''}">
+            <span class="predictor-hit-num">${numFormatted}</span>
+            ${tipoBadge}
+            ${sigBadge}
+            <span style="color:var(--text-main);font-weight:700;">${h.predictor}</span>
+            <span style="color:var(--text-muted);font-size:0.73rem;">· ${h.bloque}</span>
+            ${canJump ? `<button type="button" class="predictor-hit-go" data-hit-jump-tab="${h.tabId}" data-hit-jump-lot="${g.loteria}" data-hit-jump-modo="${h.modo}" title="Abrir este predictor en la simulación del sorteo anterior para ver el detalle">Ver →</button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="predictor-hits-lot-group">
+          <div class="predictor-hits-lot-head">
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <strong>${g.icono} ${g.nombreLoteria}</strong>
+              <span class="badge badge-info col-mono" style="font-size:0.72rem;">${formatearFechaHumana(g.real.f)}</span>
+              <span>Resultado oficial: <strong class="col-mono" style="font-size:0.95rem;color:var(--accent-cyan);">#${g.real.n}</strong> ${g.real.s ? renderSignoWithIcon(g.real.s, 14) : ''}</span>
+            </div>
+            <span style="font-size:0.72rem;color:var(--text-muted);">Calculado previamente desde base #${g.base.n} (${g.base.f})</span>
+          </div>
+          <div class="predictor-hits-grid">${chipsHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    panel.innerHTML = `
+      <div class="predictor-hits-header">
+        <div class="predictor-hits-title-wrap">
+          <span style="font-size:1.55rem;">${total4C > 0 ? '🏆' : '🎯'}</span>
+          <div>
+            <div style="font-size:0.98rem;font-weight:800;color:var(--text-main);">${tituloBanner}</div>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.1rem;">
+              Verificación causal sin fuga de datos (calculado antes de conocer el resultado actual):
+              ${total4C > 0 ? `<strong style="color:var(--accent-amber);">${total4C} pleno(s) 4C</strong>` : ''}
+              ${total4C > 0 && total3C > 0 ? ' · ' : ''}
+              ${total3C > 0 ? `<strong style="color:var(--accent-emerald);">${total3C} acierto(s) 3C directas</strong>` : ''}
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btnCerrarPanelAciertos" class="predictor-hits-close" title="Cerrar este aviso hasta el próximo resultado nuevo">
+          ✕ Cerrar
+        </button>
+      </div>
+      ${gruposHtml}
+    `;
+    panel.style.display = 'block';
+
+    const btnCerrar = document.getElementById('btnCerrarPanelAciertos');
+    if (btnCerrar) {
+      btnCerrar.addEventListener('click', () => {
+        panel.style.display = 'none';
+        try { localStorage.setItem('astro_hits_banner_dismissed_sig', firmaActual); } catch (e) {}
+      });
+    }
+
+    panel.querySelectorAll('[data-hit-jump-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-hit-jump-tab');
+        const lot = btn.getAttribute('data-hit-jump-lot');
+        const modo = btn.getAttribute('data-hit-jump-modo') || 'numeros';
+        const setModoUi = (predKey, m) => {
+          const grp = document.querySelector(`[data-pred-modo-group="${predKey}"]`);
+          if (grp) {
+            grp.querySelectorAll('[data-pred-modo]').forEach(b => {
+              b.classList.toggle('active', b.getAttribute('data-modo-val') === m);
+            });
+          }
+        };
+        if (lot === 'luna' || lot === 'sol') {
+          setLoteria(lot);
+        }
+        if (tab === 'secuencial') {
+          state.secuencial.targetIdx = 1;
+          state.secuencial.modo = modo;
+          setModoUi('secuencial', modo);
+        } else if (tab === 'polinomico') {
+          state.polinomico.targetIdx = 1;
+          state.polinomico.modo = modo;
+          setModoUi('polinomico', modo);
+        } else if (tab === 'adaptativo') {
+          state.adaptativo.targetIdx = 1;
+          state.adaptativo.modo = modo;
+          setModoUi('adaptativo', modo);
+        } else if (tab === 'mixto') {
+          state.mixto.targetIdx = 1;
+        } else if (tab === 'pronosticos') {
+          state.pronosticos.modo = modo;
+          setModoUi('pronosticos', modo);
+        }
+        state.calculos.secuencial = null;
+        state.calculos.polinomico = null;
+        state.calculos.adaptativo = null;
+        state.calculos.mixto = null;
+        setTab(tab);
+        recalcularYRenderizar();
+      });
+    });
+  }
+
+  function evaluarYMostrarAciertosUltimos(forzarMostrar = false) {
+    const panel = document.getElementById('panelAciertosUltimos');
+    if (!panel || !state.data) return;
+
+    const lunaArr = state.data.luna || [];
+    const solArr = state.data.sol || [];
+    const sigLuna = lunaArr[0] ? `${lunaArr[0].f}:${lunaArr[0].n}` : '';
+    const sigSol = solArr[0] ? `${solArr[0].f}:${solArr[0].n}` : '';
+    const firmaActual = `L:${sigLuna}|S:${sigSol}`;
+
+    if (!forzarMostrar) {
+      try {
+        if (localStorage.getItem('astro_hits_banner_dismissed_sig') === firmaActual) {
+          panel.style.display = 'none';
+          return;
+        }
+      } catch (e) {}
+    } else {
+      try { localStorage.removeItem('astro_hits_banner_dismissed_sig'); } catch (e) {}
+    }
+
+    // Fase 1 rápida (< 400ms): Mixto, Secuencial (Oro + Fusión), Polinómico y Pronósticos IA (Normal y Base 10)
+    const resLuna = evaluarAciertosPredictoresParaLoteria('luna', lunaArr, solArr, false);
+    const resSol = evaluarAciertosPredictoresParaLoteria('sol', solArr, lunaArr, false);
+    const gruposActuales = [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0);
+    renderPanelAciertosUltimosDOM(panel, gruposActuales, firmaActual);
+
+    // Fase 2 en segundo plano: Predictor Adaptativo (Luna y Sol) sin congelar la carga inicial
+    const mergeAdaptativo = (grupoObj, nuevosHits) => {
+      if (!grupoObj || !nuevosHits.length) return false;
+      const existentes = new Set(grupoObj.hits.map(h => `${h.tabId}|${h.modo}|${h.bloque}|${h.numero}`));
+      let added = false;
+      nuevosHits.forEach(h => {
+        const k = `${h.tabId}|${h.modo}|${h.bloque}|${h.numero}`;
+        if (!existentes.has(k)) {
+          existentes.add(k);
+          grupoObj.hits.push(h);
+          added = true;
+        }
+      });
+      if (added) {
+        grupoObj.hits.sort((a, b) => {
+          const pa = (a.es4C ? 10 : 5) + (a.esSigno ? 2 : 0);
+          const pb = (b.es4C ? 10 : 5) + (b.esSigno ? 2 : 0);
+          return pb !== pa ? pb - pa : (a.rank || 99) - (b.rank || 99);
+        });
+      }
+      return added;
+    };
+
+    setTimeout(() => {
+      if (!state.data || state.data.luna !== lunaArr) return;
+      const adpHitsL = evaluarAciertosAdaptativoSolo('luna', lunaArr, solArr);
+      if (mergeAdaptativo(resLuna, adpHitsL)) {
+        renderPanelAciertosUltimosDOM(panel, [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0), firmaActual);
+      }
+      setTimeout(() => {
+        if (!state.data || state.data.sol !== solArr) return;
+        const adpHitsS = evaluarAciertosAdaptativoSolo('sol', solArr, lunaArr);
+        if (mergeAdaptativo(resSol, adpHitsS)) {
+          renderPanelAciertosUltimosDOM(panel, [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0), firmaActual);
+        }
+      }, 150);
+    }, 250);
+  }
+
+  // ============================================================================
   // ACCIONES REMOTAS (SINCRONIZACIÓN Y EXPORTACIÓN)
   // ============================================================================
 
@@ -9710,7 +10178,7 @@
           ? `¡Supabase sincronizado con éxito! (+${nuevos} nuevos registros)`
           : '¡Supabase sincronizado con éxito! Ya estás al día.';
         mostrarToast(msg, 'success');
-        await cargarDatos();
+        await cargarDatos({ forzarPanelAciertos: true });
       } else {
         throw new Error(data.detail || data.error || 'Fallo en la actualización');
       }

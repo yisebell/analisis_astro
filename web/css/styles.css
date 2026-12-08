@@ -3971,6 +3971,168 @@ th.sortable-th.active-sort .sort-icon {
   display: none !important;
 }
 
+/* ==============================================================================
+   PANEL CERRABLE DE ACIERTOS 4C / 3C DIRECTAS AL SINCRONIZAR RESULTADOS
+   ============================================================================== */
+
+.predictor-hits-banner {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(245, 158, 11, 0.11) 50%, rgba(15, 23, 42, 0.92) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  box-shadow: 0 12px 30px -10px rgba(16, 185, 129, 0.28);
+  animation: fadeInUp 0.25s ease-out;
+}
+
+.predictor-hits-banner.has-pleno4c {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(16, 185, 129, 0.16) 55%, rgba(15, 23, 42, 0.94) 100%);
+  border-color: rgba(245, 158, 11, 0.72);
+  box-shadow: 0 14px 34px -10px rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="light"] .predictor-hits-banner {
+  background: linear-gradient(135deg, rgba(209, 250, 229, 0.92) 0%, rgba(254, 243, 199, 0.72) 55%, #ffffff 100%);
+  border-color: rgba(5, 150, 105, 0.48);
+  box-shadow: 0 10px 26px -10px rgba(5, 150, 105, 0.22);
+}
+
+.predictor-hits-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.predictor-hits-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.predictor-hits-close {
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  padding: 0.28rem 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.predictor-hits-close:hover {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.45);
+  color: var(--accent-rose);
+}
+
+.predictor-hits-lot-group {
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  margin-top: 0.55rem;
+}
+
+[data-theme="light"] .predictor-hits-lot-group {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.predictor-hits-lot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.82rem;
+}
+
+.predictor-hits-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.predictor-hit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  font-size: 0.77rem;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.predictor-hit-chip.is-4c {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: rgba(120, 53, 15, 0.34);
+}
+
+[data-theme="light"] .predictor-hit-chip {
+  background: #ffffff;
+  border-color: rgba(5, 150, 105, 0.45);
+}
+
+[data-theme="light"] .predictor-hit-chip.is-4c {
+  background: rgba(254, 243, 199, 0.9);
+  border-color: #d97706;
+}
+
+.predictor-hit-num {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+}
+
+.predictor-hit-num .hit-match {
+  color: #34d399;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.predictor-hit-chip.is-4c .predictor-hit-num .hit-match {
+  color: #fbbf24;
+}
+
+[data-theme="light"] .predictor-hit-num .hit-match {
+  color: #059669;
+}
+
+[data-theme="light"] .predictor-hit-chip.is-4c .predictor-hit-num .hit-match {
+  color: #b45309;
+}
+
+.predictor-hit-go {
+  background: transparent;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: var(--accent-cyan);
+  border-radius: 6px;
+  padding: 0.14rem 0.42rem;
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.predictor-hit-go:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @media (max-width: 720px) {
   .predictor-kbd-hint {
     display: none;
