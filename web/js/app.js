@@ -19,7 +19,7 @@
     // Caché de cálculos por lotería
     calculos: {},
     // Paginación y filtros de tablas
-    cifras4: { page: 1, pageSize: 50, search: '', sortCol: 'diasAtraso', sortAsc: false, filterNever: false },
+    cifras4: { page: 1, pageSize: 50, search: '', sortCol: 'diasAtraso', sortAsc: false, filterNever: false, hideNever: false },
     cifras3: { page: 1, pageSize: 50, search: '', sortCol: 'diasFin', sortAsc: false },
     cifras2: { page: 1, pageSize: 50, search: '', sortCol: 'diasFin', sortAsc: false },
     cifras1: { sortCol: 'num', sortAsc: true },
@@ -891,10 +891,23 @@
     }
 
     const btnFilterNever4C = document.getElementById('btnFilterNever4C');
+    const btnHideNever4C = document.getElementById('btnHideNever4C');
     if (btnFilterNever4C) {
       btnFilterNever4C.addEventListener('click', () => {
         state.cifras4.filterNever = !state.cifras4.filterNever;
+        if (state.cifras4.filterNever) state.cifras4.hideNever = false;
         btnFilterNever4C.classList.toggle('active', state.cifras4.filterNever);
+        if (btnHideNever4C) btnHideNever4C.classList.remove('active');
+        state.cifras4.page = 1;
+        renderCifras4();
+      });
+    }
+    if (btnHideNever4C) {
+      btnHideNever4C.addEventListener('click', () => {
+        state.cifras4.hideNever = !state.cifras4.hideNever;
+        if (state.cifras4.hideNever) state.cifras4.filterNever = false;
+        btnHideNever4C.classList.toggle('active', state.cifras4.hideNever);
+        if (btnFilterNever4C) btnFilterNever4C.classList.remove('active');
         state.cifras4.page = 1;
         renderCifras4();
       });
@@ -2286,6 +2299,8 @@
     }
     if (cfg.filterNever) {
       data = data.filter(x => x.freq === 0);
+    } else if (cfg.hideNever) {
+      data = data.filter(x => x.freq > 0);
     }
 
     // Ordenamiento
