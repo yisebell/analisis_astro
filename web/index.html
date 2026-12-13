@@ -2870,6 +2870,7 @@
                   <input type="date" id="jugFiltroHasta" class="time-select" style="font-size:0.79rem;padding:0.32rem 0.5rem;">
                   <div class="segmented-control" id="jugRangoRapido">
                     <button type="button" class="segmented-btn active" data-jug-rango="hoy">Hoy</button>
+                    <button type="button" class="segmented-btn" data-jug-rango="manana">Mañana</button>
                     <button type="button" class="segmented-btn" data-jug-rango="ayer">Ayer</button>
                     <button type="button" class="segmented-btn" data-jug-rango="antier">Antier</button>
                     <button type="button" class="segmented-btn" data-jug-rango="7d">7 días</button>
@@ -2932,6 +2933,7 @@
               <button type="button" id="btnJugSelPendientes" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;">⏳ Sel. Pendientes</button>
               <button type="button" id="btnJugLimpiarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;">☐ Limpiar</button>
               <button type="button" id="btnJugCambiarValorSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-emerald);border-color:rgba(16,185,129,0.4);" title="Cambiar el precio de apuesta a las jugadas seleccionadas (fecha actual o posterior)">💰 Cambiar Valor</button>
+              <button type="button" id="btnJugCambiarFechaSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-amber);border-color:rgba(245,158,11,0.45);" title="Cambiar la fecha de sorteo de las jugadas seleccionadas a una misma fecha">📅 Cambiar Fecha</button>
               <button type="button" id="btnJugCopiarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-cyan);border-color:rgba(6,182,212,0.4);" title="Copiar jugadas seleccionadas (fecha actual o anterior) a una fecha posterior">📋 Copiar Sel.</button>
               <button type="button" id="btnJugEliminarSel" class="btn-action" style="font-size:0.75rem;padding:0.3rem 0.58rem;color:var(--accent-rose);border-color:rgba(244,63,94,0.35);">🗑️ Eliminar Sel.</button>
             </div>
@@ -2943,6 +2945,7 @@
                     <th style="width:36px;text-align:center;">
                       <input type="checkbox" id="chkJugadasAll" title="Seleccionar / deseleccionar todas las visibles">
                     </th>
+                    <th style="width:44px;text-align:center;color:var(--text-muted);" title="Contador descendente de registros (el más reciente arriba)">#</th>
                     <th class="sortable-th" data-jug-sort="fecha_sorteo" style="cursor:pointer;white-space:nowrap;">Fecha Sorteo <span class="sort-icon">↓</span></th>
                     <th class="sortable-th" data-jug-sort="loteria" style="cursor:pointer;white-space:nowrap;">Lotería <span class="sort-icon">↕</span></th>
                     <th class="sortable-th" data-jug-sort="numero" style="cursor:pointer;white-space:nowrap;">Número <span class="sort-icon">↕</span></th>
@@ -3019,6 +3022,8 @@
           </div>
         </div>
 
+        <div id="modalJugadaAviso10PM" style="display:none;font-size:0.76rem;color:#fbbf24;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;"></div>
+
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
             <label for="modalJugadaValor" class="astro-field-label" style="margin:0;">Valor de apuesta (COP)</label>
@@ -3073,6 +3078,8 @@
             <input type="date" id="modalLoteFecha" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;" required>
           </div>
         </div>
+
+        <div id="modalLoteAviso10PM" style="display:none;font-size:0.76rem;color:#fbbf24;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;"></div>
 
         <div id="modalLoteFechasAutoNota" style="display:none;font-size:0.75rem;color:var(--accent-cyan);background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:var(--radius-sm);padding:0.45rem 0.7rem;">
           📅 Cada número de este cronograma conservará su propia fecha proyectada (o puedes sobrescribirla arriba).
@@ -3239,6 +3246,69 @@
     </div>
   </div>
 
+  <!-- Modal para cambiar la fecha de sorteo a múltiples jugadas seleccionadas -->
+  <div id="modalCambiarFechaLote" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalFechaLoteTitle">
+    <div class="astro-modal-card" style="max-width:460px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalFechaLoteTitle" style="font-size:1.08rem;font-weight:800;">📅 Cambiar Fecha de Sorteo en Lote</h3>
+          <p id="modalFechaLoteSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Mueve las jugadas seleccionadas a una nueva fecha de sorteo.
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalFechaLote" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formCambiarFechaLote" class="astro-modal-body">
+        <div id="modalFechaLoteAviso" style="display:none;font-size:0.76rem;color:var(--accent-amber);background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:var(--radius-sm);padding:0.5rem 0.65rem;"></div>
+
+        <div>
+          <label class="astro-field-label" style="margin-bottom:0.4rem;">Acceso rápido</label>
+          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:0.45rem;">
+            <button type="button" class="btn-action jug-lote-fecha-chip" data-lote-fecha-offset="0" style="justify-content:center;font-weight:700;">Hoy</button>
+            <button type="button" class="btn-action jug-lote-fecha-chip" data-lote-fecha-offset="1" style="justify-content:center;font-weight:700;">Mañana</button>
+            <button type="button" class="btn-action jug-lote-fecha-chip" data-lote-fecha-offset="2" style="justify-content:center;font-weight:700;">+2 días</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="modalFechaLoteInput" class="astro-field-label">Nueva fecha de sorteo</label>
+          <input type="date" id="modalFechaLoteInput" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.9rem;font-family:var(--font-mono);font-weight:700;" required>
+        </div>
+
+        <div id="modalFechaLotePreview" class="astro-modal-txt-preview">
+          Se moverán <strong>0 jugadas</strong>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalFechaLote" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarFechaLote" class="btn-action primary">📅 Aplicar Nueva Fecha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación cuando son más de las 10:00 PM y la fecha no es del día siguiente -->
+  <div id="modalAvisoPost10PM" class="astro-modal-backdrop" style="display:none;z-index:1200;" role="dialog" aria-modal="true" aria-labelledby="modalPost10Title">
+    <div class="astro-modal-card" style="max-width:470px;border-color:rgba(245,158,11,0.55);">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalPost10Title" style="font-size:1.08rem;font-weight:800;color:#fbbf24;">🌙 Son más de las 10:00 p. m.</h3>
+          <p style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Confirmación de fecha de sorteo antes de guardar</p>
+        </div>
+        <button type="button" id="btnCerrarModalPost10" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="astro-modal-body">
+        <div id="modalPost10Msg" style="font-size:0.86rem;line-height:1.5;color:var(--text-main);"></div>
+        <div class="astro-modal-footer" style="flex-wrap:wrap;gap:0.45rem;">
+          <button type="button" id="btnPost10Cancelar" class="btn-action">Cancelar</button>
+          <button type="button" id="btnPost10Mantener" class="btn-action">Mantener fecha</button>
+          <button type="button" id="btnPost10Manana" class="btn-action primary">📅 Pasar a mañana y Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Menú rápido flotante al hacer clic en cualquier número -->
   <div id="numberActionPopover" class="number-popover" style="display:none;" role="menu"></div>
 
@@ -3254,7 +3324,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261208"></script>
+  <script src="js/app.js?v=20261212"></script>
 </body>
 </html>
 

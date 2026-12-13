@@ -880,6 +880,105 @@ def actualizar_valor_jugadas_lote(
     return actualizadas, omitidas
 
 
+def actualizar_fecha_jugadas_lote(
+    user_id: str,
+    ids: List[str],
+    fecha_destino: str,
+) -> Tuple[List[Dict[str, Any]], int, int]:
+    """
+    Cambia la fecha_sorteo de múltiples jugadas seleccionadas hacia una misma fecha destino (>= hoy).
+    Solo aplica a registros con fecha_sorteo actual o posterior y evita duplicados en la fecha destino.
+    Retorna (jugadas_actualizadas, omitidas_pasadas, omitidas_duplicadas).
+    """
+    limpios: List[str] = []
+    vistos = set()
+    for raw_id in ids:
+        sid = str(raw_id or "").strip()
+        if sid and sid not in vistos:
+            vistos.add(sid)
+            limpios.append(sid)
+    if not limpios:
+        raise ValueError("Debes seleccionar al menos una jugada para cambiar la fecha.")
+
+    fecha_dest = str(fecha_destino or "").strip()
+    try:
+        datetime.date.fromisoformat(fecha_dest)
+    except ValueError as exc:
+        raise ValueError("La fecha destino debe tener formato YYYY-MM-DD válido.") from exc
+
+    hoy = _fecha_hoy_colombia_iso()
+    if fecha_dest < hoy:
+        raise PermissionError("La nueva fecha de sorteo debe ser igual o posterior a hoy.")
+
+    client = get_client()
+    encontradas: Dict[str, Dict[str, Any]] = {}
+    for i in range(0, len(limpios), 100):
+        chunk = limpios[i:i + 100]
+        resp = (
+            client.table("jugadas_usuario")
+            .select("id,user_id,loteria,fecha_sorteo,numero,signo,valor,origen,created_at")
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        for row in (resp.data or []):
+            encontradas[str(row["id"])] = row
+
+    if not encontradas:
+        raise LookupError("No se encontraron jugadas válidas para actualizar.")
+
+    existentes_dest = _obtener_jugadas_existentes_por_fechas(client, user_id, [fecha_dest])
+    vistas_dest = set()
+    editables_ids: List[str] = []
+    omitidas_pasadas = 0
+    omitidas_duplicadas = 0
+
+    for sid in limpios:
+        row = encontradas.get(sid)
+        if not row:
+            continue
+        fecha_actual = str(row.get("fecha_sorteo") or "").strip()
+        if not fecha_actual or fecha_actual < hoy:
+            omitidas_pasadas += 1
+            continue
+        clave_dest = _clave_jugada(
+            row.get("loteria", ""),
+            fecha_dest,
+            row.get("numero", ""),
+            row.get("signo", "TODOS"),
+        )
+        ex = existentes_dest.get(clave_dest)
+        if (ex and str(ex.get("id")) != sid) or (clave_dest in vistas_dest):
+            omitidas_duplicadas += 1
+            continue
+        vistas_dest.add(clave_dest)
+        editables_ids.append(sid)
+
+    if not editables_ids:
+        if omitidas_pasadas > 0 and omitidas_duplicadas == 0:
+            raise PermissionError(
+                "Solo se puede cambiar la fecha de jugadas con fecha de sorteo actual o posterior."
+            )
+        return [], omitidas_pasadas, omitidas_duplicadas
+
+    actualizadas: List[Dict[str, Any]] = []
+    for i in range(0, len(editables_ids), 100):
+        chunk = editables_ids[i:i + 100]
+        resp_upd = (
+            client.table("jugadas_usuario")
+            .update({"fecha_sorteo": fecha_dest})
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        upd_map = {str(r.get("id", "")): r for r in (resp_upd.data or [])}
+        for sid in chunk:
+            row = upd_map.get(sid) or {**encontradas[sid], "fecha_sorteo": fecha_dest}
+            actualizadas.append(_normalizar_fila_jugada({**row, "fecha_sorteo": fecha_dest}))
+
+    return actualizadas, omitidas_pasadas, omitidas_duplicadas
+
+
 def eliminar_jugada_usuario(user_id: str, jugada_id: str) -> int:
     """Elimina una jugada verificando estrictamente propiedad del user_id."""
     client = get_client()

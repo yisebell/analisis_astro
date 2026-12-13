@@ -64,6 +64,7 @@ def test_protected_endpoints_reject_unauthenticated():
         ("POST", "/api/jugadas/lote"),
         ("POST", "/api/jugadas/copiar"),
         ("POST", "/api/jugadas/actualizar_valor_lote"),
+        ("POST", "/api/jugadas/actualizar_fecha_lote"),
         ("PUT", "/api/jugadas/00000000-0000-0000-0000-000000000000"),
         ("DELETE", "/api/jugadas/00000000-0000-0000-0000-000000000000"),
         ("POST", "/api/jugadas/eliminar_lote"),
@@ -881,6 +882,149 @@ def test_jugadas_bulk_update_valor(monkeypatch):
         json={"ids": ["j-today"], "valor": 50},
     )
     assert r_bad.status_code == 422
+
+
+def test_jugadas_bulk_update_fecha(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    rows = [
+        {
+            "id": "j-past",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-11",
+            "numero": "1111",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-11T10:00:00Z",
+        },
+        {
+            "id": "j-today-1",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-12",
+            "numero": "2222",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-12T22:15:00Z",
+        },
+        {
+            "id": "j-today-2",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-12",
+            "numero": "3333",
+            "signo": "Leo",
+            "valor": 1500,
+            "origen": "Mixto",
+            "created_at": "2026-12-12T22:20:00Z",
+        },
+        {
+            "id": "j-manana-dup",
+            "user_id": "user-123",
+            "loteria": "luna",
+            "fecha_sorteo": "2026-12-13",
+            "numero": "2222",
+            "signo": "TODOS",
+            "valor": 1000,
+            "origen": "Manual",
+            "created_at": "2026-12-12T22:25:00Z",
+        },
+    ]
+
+    class FechaBulkQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._eq = {}
+            self._in = {}
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def eq(self, col, val):
+            self._eq[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._in[col] = list(vals)
+            return self
+
+        def _match(self, r):
+            for k, v in self._eq.items():
+                if r.get(k) != v:
+                    return False
+            for k, vals in self._in.items():
+                if r.get(k) not in vals:
+                    return False
+            return True
+
+        def execute(self):
+            matched = [r for r in rows if self._match(r)]
+            if self._mode == "update":
+                for r in matched:
+                    r.update(self._payload)
+            return SimpleNamespace(data=[dict(r) for r in matched])
+
+    class FechaBulkClient:
+        def table(self, name):
+            assert name == "jugadas_usuario"
+            return FechaBulkQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: FechaBulkClient())
+    monkeypatch.setattr(db_mod, "_fecha_hoy_colombia_iso", lambda: "2026-12-12")
+
+    # 1. Fecha destino pasada -> 403
+    r_past_dest = client.post(
+        "/api/jugadas/actualizar_fecha_lote",
+        headers=headers,
+        json={"ids": ["j-today-1"], "fecha_destino": "2026-12-11"},
+    )
+    assert r_past_dest.status_code == 403
+
+    # 2. Solo registro pasado -> 403
+    r_past_src = client.post(
+        "/api/jugadas/actualizar_fecha_lote",
+        headers=headers,
+        json={"ids": ["j-past"], "fecha_destino": "2026-12-13"},
+    )
+    assert r_past_src.status_code == 403
+
+    # 3. Lote mixto (pasada + duplicada en destino + válida) -> mueve solo j-today-2 a 2026-12-13
+    r_mix = client.post(
+        "/api/jugadas/actualizar_fecha_lote",
+        headers=headers,
+        json={"ids": ["j-past", "j-today-1", "j-today-2"], "fecha_destino": "2026-12-13"},
+    )
+    assert r_mix.status_code == 200
+    body = r_mix.json()
+    assert body["ok"] is True
+    assert body["total"] == 1
+    assert body["omitidas"] == 1
+    assert body["duplicadas"] == 1
+    assert rows[0]["fecha_sorteo"] == "2026-12-11"
+    assert rows[1]["fecha_sorteo"] == "2026-12-12"  # omitida por duplicado con j-manana-dup
+    assert rows[2]["fecha_sorteo"] == "2026-12-13"  # movida exitosamente
+
+    # 4. Formato de fecha inválido -> 422
+    r_bad = client.post(
+        "/api/jugadas/actualizar_fecha_lote",
+        headers=headers,
+        json={"ids": ["j-today-1"], "fecha_destino": "13-12-2026"},
+    )
+    assert r_bad.status_code == 422
+
 
 
 

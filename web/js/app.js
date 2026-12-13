@@ -114,6 +114,7 @@
       editingId: null,
       copyPending: null,
       valorLotePending: null,
+      fechaLotePending: null,
       customResult: null,
       lotePending: null
     }
@@ -659,7 +660,15 @@
         return true;
       }
     }
-    const overlays = ['authOverlay', 'modalGuardarJugada', 'modalGuardarLote', 'modalCopiarJugadas', 'modalCambiarValorLote'];
+    const overlays = [
+      'authOverlay',
+      'modalGuardarJugada',
+      'modalGuardarLote',
+      'modalCopiarJugadas',
+      'modalCambiarValorLote',
+      'modalCambiarFechaLote',
+      'modalAvisoPost10PM'
+    ];
     for (let i = 0; i < overlays.length; i++) {
       const el = document.getElementById(overlays[i]);
       if (el && el.style && el.style.display && el.style.display !== 'none') {
@@ -6836,6 +6845,254 @@
     }
   }
 
+  function actualizarPreviewFechaLote() {
+    const inp = document.getElementById('modalFechaLoteInput');
+    const prev = document.getElementById('modalFechaLotePreview');
+    const pending = state.jugadas.fechaLotePending;
+    const count = (pending && pending.ids) ? pending.ids.length : 0;
+    const fechaVal = (inp && inp.value) || '';
+    const hoy = fechaHoyLocalISO();
+
+    document.querySelectorAll('.jug-lote-fecha-chip').forEach(btn => {
+      const off = parseInt(btn.getAttribute('data-lote-fecha-offset') || '0', 10) || 0;
+      const chipFecha = sumarDiasISO(hoy, off);
+      btn.classList.toggle('primary', chipFecha === fechaVal);
+    });
+
+    if (prev) {
+      prev.innerHTML = `Se moverán <strong>${count} jugada${count === 1 ? '' : 's'}</strong> a la fecha de sorteo <strong style="color:var(--accent-cyan);">${fechaVal || '—'}</strong>`;
+    }
+  }
+
+  function abrirModalCambiarFechaLote(jugadasList) {
+    const backdrop = document.getElementById('modalCambiarFechaLote');
+    if (!backdrop) return;
+
+    const editables = (jugadasList || []).filter(esJugadaEditable);
+    const omitidas = (jugadasList || []).length - editables.length;
+
+    if (!editables.length) {
+      mostrarToast('Solo se puede cambiar la fecha a jugadas con fecha actual o posterior (para fechas pasadas usa 📋 Copiar).', 'info');
+      return;
+    }
+
+    state.jugadas.fechaLotePending = {
+      ids: editables.map(j => j.id),
+      omitidas
+    };
+
+    const tit = document.getElementById('modalFechaLoteTitle');
+    const sub = document.getElementById('modalFechaLoteSub');
+    const aviso = document.getElementById('modalFechaLoteAviso');
+    const inp = document.getElementById('modalFechaLoteInput');
+    const hoy = fechaHoyLocalISO();
+    const manana = sumarDiasISO(hoy, 1);
+
+    if (tit) tit.textContent = `📅 Cambiar Fecha (${editables.length} Jugada${editables.length === 1 ? '' : 's'})`;
+    if (sub) sub.textContent = 'Mueve las jugadas seleccionadas a una misma fecha de sorteo (hoy o posterior).';
+    if (aviso) {
+      if (omitidas > 0) {
+        aviso.textContent = `Se omitieron ${omitidas} jugada(s) de fechas anteriores (solo se reprograman jugadas de hoy o posteriores).`;
+        aviso.style.display = 'block';
+      } else {
+        aviso.style.display = 'none';
+      }
+    }
+    if (inp) {
+      inp.min = hoy;
+      inp.value = manana;
+    }
+
+    actualizarPreviewFechaLote();
+    backdrop.style.display = 'flex';
+    if (inp) setTimeout(() => inp.focus(), 30);
+  }
+
+  function cerrarModalCambiarFechaLote() {
+    const backdrop = document.getElementById('modalCambiarFechaLote');
+    if (backdrop) backdrop.style.display = 'none';
+    state.jugadas.fechaLotePending = null;
+  }
+
+  async function confirmarCambiarFechaLote(e) {
+    e.preventDefault();
+    const pending = state.jugadas.fechaLotePending;
+    if (!pending || !pending.ids || !pending.ids.length) return;
+
+    const inp = document.getElementById('modalFechaLoteInput');
+    const btn = document.getElementById('btnConfirmarFechaLote');
+    const fecha_destino = (inp && inp.value) || '';
+    const hoy = fechaHoyLocalISO();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha_destino) || fecha_destino < hoy) {
+      mostrarToast(`La nueva fecha debe ser hoy (${hoy}) o posterior.`, 'error');
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Moviendo...'; }
+    try {
+      const res = await apiFetch('/api/jugadas/actualizar_fecha_lote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: pending.ids, fecha_destino })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.detail || data.error || 'No se pudo cambiar la fecha');
+      }
+
+      const updMap = new Map();
+      (data.jugadas || []).forEach(j => updMap.set(j.id, j));
+      state.jugadas.items = (state.jugadas.items || []).map(j => updMap.has(j.id) ? updMap.get(j.id) : j);
+      state.jugadas.items.sort((a, b) =>
+        (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
+        (b.created_at || '').localeCompare(a.created_at || '')
+      );
+      state.jugadas.selectedIds.clear();
+
+      cerrarModalCambiarFechaLote();
+      actualizarBadgeJugadas();
+      if (state.tab === 'jugadas') renderMisJugadas();
+
+      const totalAct = Number(data.total || updMap.size);
+      const omit = Number(data.omitidas || 0);
+      const dup = Number(data.duplicadas || 0);
+      const ocultasPorFiltro = (state.jugadas.filtroDesde && fecha_destino < state.jugadas.filtroDesde) ||
+        (state.jugadas.filtroHasta && fecha_destino > state.jugadas.filtroHasta);
+
+      if (totalAct === 0 && dup > 0) {
+        mostrarToast(
+          `No se movieron jugadas: las ${dup} ya existían para el ${fecha_destino}.`,
+          'info'
+        );
+      } else {
+        const extras = [];
+        if (omit > 0) extras.push(`${omit} de fecha anterior omitida(s)`);
+        if (dup > 0) extras.push(`${dup} duplicada(s) omitida(s)`);
+        const extraTxt = extras.length ? ` (${extras.join(', ')})` : '';
+        mostrarToast(
+          `Fecha actualizada a ${fecha_destino} en ${totalAct} jugada(s)${extraTxt}` +
+            (ocultasPorFiltro ? ' · usa el filtro "Mañana" o el rango de fechas para verlas' : ''),
+          'success'
+        );
+      }
+    } catch (err) {
+      mostrarToast(`Error cambiando fecha: ${err.message}`, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📅 Aplicar Nueva Fecha'; }
+    }
+  }
+
+  function esDespuesDeLas10PM() {
+    return new Date().getHours() >= 22;
+  }
+
+  function requiereAvisoPost10PM(fechaISO) {
+    if (!esDespuesDeLas10PM()) return false;
+    if (!fechaISO || !/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) return false;
+    return fechaISO <= fechaHoyLocalISO();
+  }
+
+  function actualizarAviso10PMInline(fechaInputId, avisoId, habilitado = true) {
+    const fecEl = document.getElementById(fechaInputId);
+    const avisoEl = document.getElementById(avisoId);
+    if (!fecEl || !avisoEl) return;
+
+    const fechaSel = fecEl.value || fechaHoyLocalISO();
+    if (!habilitado || !requiereAvisoPost10PM(fechaSel)) {
+      avisoEl.style.display = 'none';
+      avisoEl.innerHTML = '';
+      return;
+    }
+
+    const manana = sumarDiasISO(fechaHoyLocalISO(), 1);
+    avisoEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+        <span>🌙 <strong>Son más de las 10:00 p. m.</strong> La fecha seleccionada (<strong class="col-mono">${fechaSel}</strong>) no es del día siguiente; normalmente a esta hora las jugadas quedan para mañana (<strong class="col-mono">${manana}</strong>).</span>
+        <button type="button" class="btn-action" data-post10-set-manana="${fechaInputId}" style="padding:0.2rem 0.55rem;font-size:0.72rem;border-color:rgba(245,158,11,0.55);color:#fbbf24;white-space:nowrap;">
+          📅 Cambiar a mañana (${manana})
+        </button>
+      </div>
+    `;
+    avisoEl.style.display = 'block';
+    const quickBtn = avisoEl.querySelector('[data-post10-set-manana]');
+    if (quickBtn) {
+      quickBtn.addEventListener('click', () => {
+        fecEl.value = manana;
+        fecEl.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+  }
+
+  function pedirConfirmacionPost10PM(fechaActual, cantidad = 1) {
+    return new Promise((resolve) => {
+      const backdrop = document.getElementById('modalAvisoPost10PM');
+      const msgEl = document.getElementById('modalPost10Msg');
+      const btnCerrar = document.getElementById('btnCerrarModalPost10');
+      const btnCancelar = document.getElementById('btnPost10Cancelar');
+      const btnMantener = document.getElementById('btnPost10Mantener');
+      const btnManana = document.getElementById('btnPost10Manana');
+
+      const hoy = fechaHoyLocalISO();
+      const manana = sumarDiasISO(hoy, 1);
+
+      if (!backdrop || !msgEl) {
+        const pasar = window.confirm(
+          `Son más de las 10:00 p. m. y la fecha seleccionada (${fechaActual}) no es del día siguiente (${manana}). ¿Deseas cambiar la fecha a mañana (${manana}) antes de guardar?`
+        );
+        resolve(pasar ? 'manana' : 'mantener');
+        return;
+      }
+
+      const sujeto = cantidad === 1
+        ? 'esta jugada tiene'
+        : `estas <strong>${cantidad} jugadas</strong> tienen`;
+      msgEl.innerHTML = `
+        Son más de las <strong>10:00 p. m.</strong> y ${sujeto} fecha de sorteo <strong class="col-mono" style="color:#fbbf24;">${fechaActual}</strong>.<br><br>
+        A esta hora los sorteos del día suelen haber cerrado y normalmente las jugadas van a quedar registradas para la fecha posterior (<strong class="col-mono" style="color:var(--accent-cyan);">${manana}</strong>).<br><br>
+        ¿Deseas cambiar la fecha a <strong>mañana (${manana})</strong> antes de guardar?
+      `;
+
+      if (btnMantener) btnMantener.textContent = `Mantener (${fechaActual})`;
+      if (btnManana) btnManana.textContent = `📅 Pasar a mañana (${manana}) y Guardar`;
+
+      let settled = false;
+      const cleanupAndResolve = (decision) => {
+        if (settled) return;
+        settled = true;
+        backdrop.style.display = 'none';
+        if (btnCerrar) btnCerrar.removeEventListener('click', onCancel);
+        if (btnCancelar) btnCancelar.removeEventListener('click', onCancel);
+        if (btnMantener) btnMantener.removeEventListener('click', onMantener);
+        if (btnManana) btnManana.removeEventListener('click', onManana);
+        backdrop.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKeydown, true);
+        resolve(decision);
+      };
+
+      const onCancel = () => cleanupAndResolve('cancelar');
+      const onMantener = () => cleanupAndResolve('mantener');
+      const onManana = () => cleanupAndResolve('manana');
+      const onBackdrop = (ev) => { if (ev.target === backdrop) onCancel(); };
+      const onKeydown = (ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          onCancel();
+        }
+      };
+
+      if (btnCerrar) btnCerrar.addEventListener('click', onCancel);
+      if (btnCancelar) btnCancelar.addEventListener('click', onCancel);
+      if (btnMantener) btnMantener.addEventListener('click', onMantener);
+      if (btnManana) btnManana.addEventListener('click', onManana);
+      backdrop.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKeydown, true);
+
+      backdrop.style.display = 'flex';
+      if (btnManana) setTimeout(() => btnManana.focus(), 30);
+    });
+  }
+
   function cerrarModalCopiarJugadas() {
     const backdrop = document.getElementById('modalCopiarJugadas');
     if (backdrop) backdrop.style.display = 'none';
@@ -6968,6 +7225,7 @@
     if (btnGuardar) btnGuardar.textContent = '💾 Guardar Jugada';
 
     actualizarPreviewLineaModal();
+    actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', true);
     backdrop.style.display = 'flex';
     if (numEl && !num) {
       setTimeout(() => numEl.focus(), 30);
@@ -7010,6 +7268,7 @@
     if (btnGuardar) btnGuardar.textContent = '💾 Guardar Cambios';
 
     actualizarPreviewLineaModal();
+    actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', false);
     backdrop.style.display = 'flex';
     if (numEl) {
       setTimeout(() => { numEl.focus(); numEl.select(); }, 30);
@@ -7044,12 +7303,22 @@
       return;
     }
     const loteria = (lotEl && lotEl.value === 'sol') ? 'sol' : 'luna';
-    const fecha_sorteo = (fecEl && fecEl.value) || fechaHoyLocalISO();
+    let fecha_sorteo = (fecEl && fecEl.value) || fechaHoyLocalISO();
     const signo = normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS');
     const valor = parseInt((valEl && valEl.value) || '1000', 10);
     if (isNaN(valor) || valor < 100) {
       mostrarToast('El valor debe ser al menos $100.', 'error');
       return;
+    }
+
+    if (!editingId && requiereAvisoPost10PM(fecha_sorteo)) {
+      const decision = await pedirConfirmacionPost10PM(fecha_sorteo, 1);
+      if (decision === 'cancelar') return;
+      if (decision === 'manana') {
+        fecha_sorteo = sumarDiasISO(fechaHoyLocalISO(), 1);
+        if (fecEl) fecEl.value = fecha_sorteo;
+        actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', true);
+      }
     }
 
     if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
@@ -7631,13 +7900,15 @@
       if (!filtradas.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="11" style="text-align:center;padding:2rem;color:var(--text-muted);">
+            <td colspan="12" style="text-align:center;padding:2rem;color:var(--text-muted);">
               No hay jugadas guardadas para este filtro. Haz clic en cualquier número predicho de 4 cifras en los predictores (o en "➕ Guardar Número") para registrar tu primera jugada.
             </td>
           </tr>
         `;
       } else {
-        tbody.innerHTML = filtradas.map(({ jugada, evalRes }) => {
+        const totalFilas = filtradas.length;
+        tbody.innerHTML = filtradas.map(({ jugada, evalRes }, idx) => {
+          const regNum = totalFilas - idx;
           const checked = state.jugadas.selectedIds.has(jugada.id) ? 'checked' : '';
           const lotBadge = jugada.loteria === 'luna'
             ? '<span class="badge badge-info" style="font-size:0.72rem;">🌙 Luna</span>'
@@ -7673,6 +7944,7 @@
               <td style="text-align:center;">
                 <input type="checkbox" class="chk-jugada-row" data-jug-id="${jugada.id}" ${checked}>
               </td>
+              <td class="col-mono" style="text-align:center;font-size:0.74rem;color:var(--text-muted);font-weight:700;white-space:nowrap;">#${regNum}</td>
               <td class="col-mono" style="white-space:nowrap;">${jugada.fecha_sorteo}</td>
               <td>${lotBadge}</td>
               <td class="col-mono" style="font-size:1rem;font-weight:800;letter-spacing:0.08em;">${numHtml}</td>
@@ -7707,7 +7979,7 @@
           : `<span style="color:var(--text-muted);font-size:0.75rem;">Total de los registros visibles en el filtro actual</span>`;
         tfoot.innerHTML = `
           <tr style="background:rgba(99, 102, 241, 0.12);border-top:2px solid rgba(99, 102, 241, 0.35);font-weight:800;">
-            <td colspan="3" style="text-transform:uppercase;letter-spacing:0.05em;font-size:0.76rem;color:var(--text-main);">
+            <td colspan="4" style="text-transform:uppercase;letter-spacing:0.05em;font-size:0.76rem;color:var(--text-main);">
               Totales
             </td>
             <td class="col-mono" style="color:var(--accent-cyan);font-size:0.9rem;white-space:nowrap;">
@@ -7756,6 +8028,12 @@
       if (el) el.addEventListener('input', actualizarPreviewLineaModal);
       if (el) el.addEventListener('change', actualizarPreviewLineaModal);
     });
+    const modalJugadaFechaEl = document.getElementById('modalJugadaFecha');
+    if (modalJugadaFechaEl) {
+      const onJugFecChange = () => actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', !state.jugadas.editingId);
+      modalJugadaFechaEl.addEventListener('change', onJugFecChange);
+      modalJugadaFechaEl.addEventListener('input', onJugFecChange);
+    }
 
     document.querySelectorAll('[data-jug-val]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -7916,7 +8194,11 @@
         document.querySelectorAll('[data-jug-rango]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const hoy = fechaHoyLocalISO();
-        if (tipo === 'hoy') {
+        if (tipo === 'manana') {
+          const manana = sumarDiasISO(hoy, 1);
+          state.jugadas.filtroDesde = manana;
+          state.jugadas.filtroHasta = manana;
+        } else if (tipo === 'hoy') {
           state.jugadas.filtroDesde = hoy;
           state.jugadas.filtroHasta = hoy;
         } else if (tipo === 'ayer') {
@@ -8041,6 +8323,51 @@
       });
     });
     if (formValLote) formValLote.addEventListener('submit', confirmarCambiarValorLote);
+
+    const btnCambiarFechaSel = document.getElementById('btnJugCambiarFechaSel');
+    if (btnCambiarFechaSel) {
+      btnCambiarFechaSel.addEventListener('click', () => {
+        const ids = state.jugadas.selectedIds;
+        if (!ids || !ids.size) {
+          mostrarToast('Selecciona al menos una jugada para cambiarle la fecha.', 'info');
+          return;
+        }
+        const seleccionadas = (state.jugadas.items || []).filter(j => ids.has(j.id));
+        abrirModalCambiarFechaLote(seleccionadas);
+      });
+    }
+
+    const modalFechaLote = document.getElementById('modalCambiarFechaLote');
+    const btnCerrarFechaLote = document.getElementById('btnCerrarModalFechaLote');
+    const btnCancelarFechaLote = document.getElementById('btnCancelarModalFechaLote');
+    const formFechaLote = document.getElementById('formCambiarFechaLote');
+    const inpFechaLote = document.getElementById('modalFechaLoteInput');
+    if (btnCerrarFechaLote) btnCerrarFechaLote.addEventListener('click', cerrarModalCambiarFechaLote);
+    if (btnCancelarFechaLote) btnCancelarFechaLote.addEventListener('click', cerrarModalCambiarFechaLote);
+    if (modalFechaLote) {
+      modalFechaLote.addEventListener('click', (e) => {
+        if (e.target === modalFechaLote) cerrarModalCambiarFechaLote();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modalFechaLote && modalFechaLote.style.display !== 'none') {
+        cerrarModalCambiarFechaLote();
+      }
+    });
+    if (inpFechaLote) {
+      inpFechaLote.addEventListener('input', actualizarPreviewFechaLote);
+      inpFechaLote.addEventListener('change', actualizarPreviewFechaLote);
+    }
+    document.querySelectorAll('.jug-lote-fecha-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (inpFechaLote) {
+          const off = parseInt(btn.getAttribute('data-lote-fecha-offset') || '0', 10) || 0;
+          inpFechaLote.value = sumarDiasISO(fechaHoyLocalISO(), off);
+          actualizarPreviewFechaLote();
+        }
+      });
+    });
+    if (formFechaLote) formFechaLote.addEventListener('submit', confirmarCambiarFechaLote);
 
     const btnCopiarSel = document.getElementById('btnJugCopiarSel');
     if (btnCopiarSel) {
@@ -8482,20 +8809,29 @@
         const p = res.posibilidades[idx];
         if (!p) return;
         const signoFinal = signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo;
+        let fechaFinal = fechaSel;
+        if (requiereAvisoPost10PM(fechaFinal)) {
+          const decision = await pedirConfirmacionPost10PM(fechaFinal, 1);
+          if (decision === 'cancelar') return;
+          if (decision === 'manana') {
+            fechaFinal = sumarDiasISO(fechaHoyLocalISO(), 1);
+            if (fecEl) fecEl.value = fechaFinal;
+          }
+        }
         btn.disabled = true;
         try {
           const resLote = await guardarLoteJugadasAPI([{
             loteria: res.loteria,
-            fecha_sorteo: fechaSel,
+            fecha_sorteo: fechaFinal,
             numero: p.numero,
             signo: signoFinal,
             valor: valorSel,
             origen: `Tu Número + ${res.predNombre}`
           }]);
           if (resLote.jugadas.length === 0 && resLote.omitidas > 0) {
-            mostrarToast(`La jugada #${p.numero} (${signoFinal} · ${fechaSel}) ya existe en Mis Jugadas (no se duplicó).`, 'info');
+            mostrarToast(`La jugada #${p.numero} (${signoFinal} · ${fechaFinal}) ya existe en Mis Jugadas (no se duplicó).`, 'info');
           } else {
-            mostrarToast(`Jugada #${p.numero} (${signoFinal}) guardada en Mis Jugadas`, 'success');
+            mostrarToast(`Jugada #${p.numero} (${signoFinal} · ${fechaFinal}) guardada en Mis Jugadas`, 'success');
           }
         } catch (err) {
           mostrarToast(`Error guardando jugada: ${err.message}`, 'error');
@@ -8821,6 +9157,7 @@
     if (chkFec) chkFec.checked = !!lote.usarFechasPropias;
 
     renderChipsModalLote();
+    actualizarAviso10PMInline('modalLoteFecha', 'modalLoteAviso10PM', !lote.usarFechasPropias);
     backdrop.style.display = 'flex';
   }
 
@@ -8889,9 +9226,18 @@
         const fecEl = document.getElementById('jugCustomFecha');
         const sigEl = document.getElementById('jugCustomSigno');
         const valEl = document.getElementById('jugCustomValor');
-        const fechaSel = (fecEl && fecEl.value) || fechaHoyLocalISO();
+        let fechaSel = (fecEl && fecEl.value) || fechaHoyLocalISO();
         const signoModo = (sigEl && sigEl.value) || 'TODOS';
         const valorSel = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+
+        if (requiereAvisoPost10PM(fechaSel)) {
+          const decision = await pedirConfirmacionPost10PM(fechaSel, res.posibilidades.length);
+          if (decision === 'cancelar') return;
+          if (decision === 'manana') {
+            fechaSel = sumarDiasISO(fechaHoyLocalISO(), 1);
+            if (fecEl) fecEl.value = fechaSel;
+          }
+        }
 
     renderFlatSummaryStrip(
       'jugCustomCardsGrid',
@@ -8966,6 +9312,21 @@
       }
     });
 
+    const modalLoteFechaEl = document.getElementById('modalLoteFecha');
+    const chkLoteFecPropiasEl = document.getElementById('chkModalLoteUsarFechasPropias');
+    const onLoteFecChange = () => {
+      const lote = state.jugadas.lotePending;
+      const usaPropias = Boolean(lote && lote.usarFechasPropias && chkLoteFecPropiasEl && chkLoteFecPropiasEl.checked);
+      actualizarAviso10PMInline('modalLoteFecha', 'modalLoteAviso10PM', !usaPropias);
+    };
+    if (modalLoteFechaEl) {
+      modalLoteFechaEl.addEventListener('change', onLoteFecChange);
+      modalLoteFechaEl.addEventListener('input', onLoteFecChange);
+    }
+    if (chkLoteFecPropiasEl) {
+      chkLoteFecPropiasEl.addEventListener('change', onLoteFecChange);
+    }
+
     const formLote = document.getElementById('formGuardarLote');
     if (formLote) {
       formLote.addEventListener('submit', async (e) => {
@@ -8981,10 +9342,20 @@
         const btnOk = document.getElementById('btnConfirmarGuardarLote');
 
         const loteria = (lotEl && lotEl.value === 'sol') ? 'sol' : 'luna';
-        const fechaComun = (fecEl && fecEl.value) || fechaHoyLocalISO();
+        let fechaComun = (fecEl && fecEl.value) || fechaHoyLocalISO();
         const usarFechasPropias = Boolean(lote.usarFechasPropias && chkFec && chkFec.checked);
         const signoModo = (sigEl && sigEl.value) || 'TODOS';
         const valor = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+
+        if (!usarFechasPropias && requiereAvisoPost10PM(fechaComun)) {
+          const decision = await pedirConfirmacionPost10PM(fechaComun, lote.items.length);
+          if (decision === 'cancelar') return;
+          if (decision === 'manana') {
+            fechaComun = sumarDiasISO(fechaHoyLocalISO(), 1);
+            if (fecEl) fecEl.value = fechaComun;
+            actualizarAviso10PMInline('modalLoteFecha', 'modalLoteAviso10PM', true);
+          }
+        }
 
         const payload = lote.items.map(it => ({
           loteria,

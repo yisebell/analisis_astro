@@ -28,6 +28,7 @@ from api.security import (
 )
 from core.data_exporter import construir_dataset_memoria
 from core.db import (
+    actualizar_fecha_jugadas_lote,
     actualizar_jugada_usuario,
     actualizar_valor_jugadas_lote,
     copiar_jugadas_usuario,
@@ -125,6 +126,11 @@ class JugadasCopiarPayload(BaseModel):
 class JugadasValorLotePayload(BaseModel):
     ids: List[str] = Field(..., min_length=1, max_length=500)
     valor: int = Field(..., ge=100, le=10_000_000)
+
+
+class JugadasFechaLotePayload(BaseModel):
+    ids: List[str] = Field(..., min_length=1, max_length=500)
+    fecha_destino: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class JugadasDeletePayload(BaseModel):
@@ -321,6 +327,34 @@ def api_post_actualizar_valor_lote(
             "jugadas": actualizadas,
             "total": len(actualizadas),
             "omitidas": omitidas,
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/jugadas/actualizar_fecha_lote")
+@limiter.limit("30/minute")
+def api_post_actualizar_fecha_lote(
+    request: Request,
+    payload: JugadasFechaLotePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        actualizadas, omitidas_pasadas, omitidas_duplicadas = actualizar_fecha_jugadas_lote(
+            user_id=user.id,
+            ids=payload.ids,
+            fecha_destino=payload.fecha_destino,
+        )
+        return {
+            "ok": True,
+            "jugadas": actualizadas,
+            "total": len(actualizadas),
+            "omitidas": omitidas_pasadas,
+            "duplicadas": omitidas_duplicadas,
         }
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
