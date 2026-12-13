@@ -99,6 +99,8 @@
       selectedIds: new Set(),
       filtroDesde: '',
       filtroHasta: '',
+      rangoRapido: 'hoy',
+      mutationSeq: 0,
       filtroLoteria: 'todas',
       filtroSigno: 'todos',
       filtroValor: 'todos',
@@ -7152,19 +7154,16 @@
       const nuevas = Array.isArray(data.jugadas) ? data.jugadas : [];
       const omitidas = Number(data.omitidas || 0);
       if (nuevas.length) {
-        const existingIds = new Set((state.jugadas.items || []).map(j => j.id));
-        const sinDup = nuevas.filter(j => !existingIds.has(j.id));
-        state.jugadas.items = sinDup.concat(state.jugadas.items || []);
-        state.jugadas.items.sort((a, b) =>
-          (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
-          (b.created_at || '').localeCompare(a.created_at || '')
-        );
-        state.jugadas.loaded = true;
+        incorporarJugadasGuardadasEnEstado(nuevas, { ajustarFiltro: false });
+      } else {
+        actualizarBadgeJugadas();
+        renderMisJugadas();
       }
-      if (pending.fromBulk) state.jugadas.selectedIds.clear();
+      if (pending.fromBulk) {
+        state.jugadas.selectedIds.clear();
+        renderMisJugadas();
+      }
       cerrarModalCopiarJugadas();
-      actualizarBadgeJugadas();
-      if (state.tab === 'jugadas') renderMisJugadas();
 
       const ocultasPorFiltro = state.jugadas.filtroHasta && fecha_destino > state.jugadas.filtroHasta;
       if (nuevas.length === 0 && omitidas > 0) {
@@ -7359,16 +7358,9 @@
           throw new Error(data.detail || data.error || 'No se pudo guardar la jugada');
         }
 
+        let infoVis = null;
         if (data.jugada && !data.duplicada) {
-          const existsInMem = (state.jugadas.items || []).some(j => j.id === data.jugada.id);
-          if (!existsInMem) state.jugadas.items.unshift(data.jugada);
-          state.jugadas.items.sort((a, b) =>
-            (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
-            (b.created_at || '').localeCompare(a.created_at || '')
-          );
-          state.jugadas.loaded = true;
-          actualizarBadgeJugadas();
-          if (state.tab === 'jugadas') renderMisJugadas();
+          infoVis = incorporarJugadasGuardadasEnEstado([data.jugada], { ajustarFiltro: true });
         }
         cerrarModalGuardarJugada();
         if (data.duplicada) {
@@ -7377,7 +7369,10 @@
             'info'
           );
         } else {
-          mostrarToast(`Jugada #${numero} (${signo}, ${loteria === 'luna' ? 'Luna' : 'Sol'} · ${fecha_sorteo}) guardada`, 'success');
+          const extraFiltro = infoVis && infoVis.ocultasPorOtrosFiltros > 0
+            ? ' · (oculta por otro filtro activo en Mis Jugadas)'
+            : '';
+          mostrarToast(`Jugada #${numero} (${signo}, ${loteria === 'luna' ? 'Luna' : 'Sol'} · ${fecha_sorteo}) guardada${extraFiltro}`, 'success');
         }
       }
     } catch (err) {
@@ -7388,6 +7383,111 @@
         btn.textContent = state.jugadas.editingId ? '💾 Guardar Cambios' : '💾 Guardar Jugada';
       }
     }
+  }
+
+  function sincronizarBotonesRangoRapidoJugadas() {
+    const fDesde = document.getElementById('jugFiltroDesde');
+    const fHasta = document.getElementById('jugFiltroHasta');
+    if (fDesde) fDesde.value = state.jugadas.filtroDesde || '';
+    if (fHasta) fHasta.value = state.jugadas.filtroHasta || '';
+
+    const hoy = fechaHoyLocalISO();
+    const manana = sumarDiasISO(hoy, 1);
+    const ayer = sumarDiasISO(hoy, -1);
+    const antier = sumarDiasISO(hoy, -2);
+    const d = state.jugadas.filtroDesde || '';
+    const h = state.jugadas.filtroHasta || '';
+
+    let rangoDetectado = '';
+    if (!d && !h) rangoDetectado = 'todas';
+    else if (d === hoy && h === hoy) rangoDetectado = 'hoy';
+    else if (d === manana && h === manana) rangoDetectado = 'manana';
+    else if (d === ayer && h === ayer) rangoDetectado = 'ayer';
+    else if (d === antier && h === antier) rangoDetectado = 'antier';
+    else if (d === sumarDiasISO(hoy, -6) && !h) rangoDetectado = '7d';
+    else if (d === (hoy.slice(0, 8) + '01') && !h) rangoDetectado = 'mes';
+
+    state.jugadas.rangoRapido = rangoDetectado;
+    document.querySelectorAll('[data-jug-rango]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-jug-rango') === rangoDetectado);
+    });
+  }
+
+  function sincronizarCambioDeDiaEnFiltroJugadas() {
+    if (state.jugadas.rangoRapido === 'hoy') {
+      const hoyActual = fechaHoyLocalISO();
+      if (state.jugadas.filtroDesde !== hoyActual || state.jugadas.filtroHasta !== hoyActual) {
+        state.jugadas.filtroDesde = hoyActual;
+        state.jugadas.filtroHasta = hoyActual;
+        sincronizarBotonesRangoRapidoJugadas();
+      }
+    }
+  }
+
+  function asegurarFechaVisibleEnFiltroJugadas(nuevas) {
+    sincronizarCambioDeDiaEnFiltroJugadas();
+    const fechas = Array.from(new Set(
+      (nuevas || []).map(j => String(j && j.fecha_sorteo || '').trim()).filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f))
+    )).sort();
+    if (!fechas.length) return false;
+
+    const minF = fechas[0];
+    const maxF = fechas[fechas.length - 1];
+    const curDesde = state.jugadas.filtroDesde || '';
+    const curHasta = state.jugadas.filtroHasta || '';
+
+    const fueraPorDesde = Boolean(curDesde && minF < curDesde);
+    const fueraPorHasta = Boolean(curHasta && maxF > curHasta);
+    if (!fueraPorDesde && !fueraPorHasta) return false;
+
+    if (fechas.length === 1 && curDesde && curDesde === curHasta) {
+      // Filtro de un solo día (ej. Hoy o Mañana): cambiamos directamente a la fecha recién guardada
+      state.jugadas.filtroDesde = minF;
+      state.jugadas.filtroHasta = minF;
+    } else {
+      if (fueraPorDesde) state.jugadas.filtroDesde = minF;
+      if (fueraPorHasta) state.jugadas.filtroHasta = maxF;
+    }
+    sincronizarBotonesRangoRapidoJugadas();
+    return true;
+  }
+
+  function incorporarJugadasGuardadasEnEstado(nuevas, opts = {}) {
+    const lista = Array.isArray(nuevas) ? nuevas.filter(Boolean) : [];
+    state.jugadas.mutationSeq = (state.jugadas.mutationSeq || 0) + 1;
+
+    if (lista.length) {
+      const existingIds = new Set((state.jugadas.items || []).map(j => j.id));
+      const sinDup = lista.filter(j => !existingIds.has(j.id));
+      if (sinDup.length) {
+        state.jugadas.items = sinDup.concat(state.jugadas.items || []);
+        state.jugadas.items.sort((a, b) =>
+          (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
+          (b.created_at || '').localeCompare(a.created_at || '')
+        );
+      }
+    }
+
+    const filtroFechaAjustado = (opts.ajustarFiltro !== false && lista.length)
+      ? asegurarFechaVisibleEnFiltroJugadas(lista)
+      : false;
+
+    renderMisJugadas();
+
+    const idsNuevas = new Set(lista.map(j => j.id));
+    const visiblesActuales = obtenerJugadasFiltradasConEval();
+    let visiblesNuevas = 0;
+    visiblesActuales.forEach(x => {
+      if (idsNuevas.has(x.jugada.id)) visiblesNuevas++;
+    });
+    const ocultasPorOtrosFiltros = Math.max(0, lista.length - visiblesNuevas);
+
+    return {
+      filtroFechaAjustado,
+      visiblesNuevas,
+      ocultasPorOtrosFiltros,
+      fechaFiltroActual: state.jugadas.filtroDesde || ''
+    };
   }
 
   function actualizarBadgeJugadas(cantidadFiltrada) {
@@ -7404,21 +7504,34 @@
   async function cargarJugadasUsuario(silencioso = false) {
     if (state.jugadas.loading) return;
     state.jugadas.loading = true;
+    const seqInicio = state.jugadas.mutationSeq || 0;
     try {
       const res = await apiFetch(`/api/jugadas?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.detail || data.error || 'Error cargando jugadas');
       }
-      state.jugadas.items = Array.isArray(data.jugadas) ? data.jugadas : [];
+      const remotas = Array.isArray(data.jugadas) ? data.jugadas : [];
+      if ((state.jugadas.mutationSeq || 0) !== seqInicio) {
+        // Si hubo un guardado mientras llegaba la consulta, combinamos sin perder las nuevas jugadas
+        const remIds = new Set(remotas.map(j => j.id));
+        const localesNuevas = (state.jugadas.items || []).filter(j => !remIds.has(j.id));
+        state.jugadas.items = localesNuevas.concat(remotas);
+        state.jugadas.items.sort((a, b) =>
+          (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
+          (b.created_at || '').localeCompare(a.created_at || '')
+        );
+      } else {
+        state.jugadas.items = remotas;
+      }
       state.jugadas.loaded = true;
+      sincronizarCambioDeDiaEnFiltroJugadas();
       // Limpiar IDs seleccionados que ya no existen
       const validIds = new Set(state.jugadas.items.map(j => j.id));
       state.jugadas.selectedIds.forEach(id => {
         if (!validIds.has(id)) state.jugadas.selectedIds.delete(id);
       });
-      actualizarBadgeJugadas();
-      if (state.tab === 'jugadas') renderMisJugadas();
+      renderMisJugadas();
     } catch (err) {
       if (!silencioso) {
         mostrarToast(`No se pudieron cargar tus jugadas: ${err.message}`, 'error');
@@ -7429,10 +7542,13 @@
   }
 
   async function cargarYRenderizarJugadas() {
+    sincronizarCambioDeDiaEnFiltroJugadas();
     if (!state.jugadas.loaded) {
       await cargarJugadasUsuario(false);
+    } else {
+      renderMisJugadas();
+      cargarJugadasUsuario(true);
     }
-    renderMisJugadas();
   }
 
   function obtenerMapaSorteosPorFecha(loteria) {
@@ -8094,6 +8210,7 @@
     if (fHasta) fHasta.value = state.jugadas.filtroHasta;
 
     const resetRangoBtns = () => {
+      state.jugadas.rangoRapido = '';
       document.querySelectorAll('[data-jug-rango]').forEach(b => b.classList.remove('active'));
     };
 
@@ -8221,6 +8338,7 @@
         }
         if (fDesde) fDesde.value = state.jugadas.filtroDesde;
         if (fHasta) fHasta.value = state.jugadas.filtroHasta;
+        state.jugadas.rangoRapido = tipo || '';
         renderMisJugadas();
       });
     });
@@ -8508,19 +8626,13 @@
     }
     const nuevas = Array.isArray(data.jugadas) ? data.jugadas : [];
     const omitidas = Number(data.omitidas || 0);
+    let infoVis = { filtroFechaAjustado: false, visiblesNuevas: 0, ocultasPorOtrosFiltros: 0, fechaFiltroActual: '' };
     if (nuevas.length) {
-      const existingIds = new Set((state.jugadas.items || []).map(j => j.id));
-      const sinDup = nuevas.filter(j => !existingIds.has(j.id));
-      state.jugadas.items = sinDup.concat(state.jugadas.items || []);
-      state.jugadas.items.sort((a, b) =>
-        (b.fecha_sorteo || '').localeCompare(a.fecha_sorteo || '') ||
-        (b.created_at || '').localeCompare(a.created_at || '')
-      );
-      state.jugadas.loaded = true;
+      infoVis = incorporarJugadasGuardadasEnEstado(nuevas, { ajustarFiltro: true });
+    } else {
       actualizarBadgeJugadas();
-      if (state.tab === 'jugadas') renderMisJugadas();
     }
-    return { jugadas: nuevas, omitidas };
+    return { jugadas: nuevas, omitidas, ...infoVis };
   }
 
   function historialRapidoNumero(sorteos, num4) {
@@ -9370,15 +9482,19 @@
         try {
           const resLote = await guardarLoteJugadasAPI(payload);
           cerrarModalGuardarLote();
+          const notaFiltro = resLote.ocultasPorOtrosFiltros > 0
+            ? ' · (algunas ocultas por filtros activos en Mis Jugadas)'
+            : (resLote.filtroFechaAjustado ? ` · filtro ajustado a ${resLote.fechaFiltroActual}` : '');
           if (resLote.jugadas.length === 0 && resLote.omitidas > 0) {
             mostrarToast(`Todas las jugadas del bloque (${resLote.omitidas}) ya existían para esa fecha (no se duplicaron).`, 'info');
           } else if (resLote.omitidas > 0) {
-            mostrarToast(`${resLote.jugadas.length} jugada(s) enviada(s) a Mis Jugadas (${resLote.omitidas} duplicada(s) omitida(s)).`, 'success');
+            mostrarToast(`${resLote.jugadas.length} jugada(s) enviada(s) a Mis Jugadas (${resLote.omitidas} duplicada(s) omitida(s))${notaFiltro}.`, 'success');
           } else {
-            mostrarToast(`¡Bloque de ${resLote.jugadas.length} jugadas enviado a Mis Jugadas!`, 'success');
+            mostrarToast(`¡Bloque de ${resLote.jugadas.length} jugadas enviado a Mis Jugadas${notaFiltro}!`, 'success');
           }
         } catch (err) {
           mostrarToast(`Error guardando bloque: ${err.message}`, 'error');
+        } finally {
           if (btnOk) { btnOk.disabled = false; btnOk.textContent = `💾 Guardar Bloque (${payload.length})`; }
         }
       });
