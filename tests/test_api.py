@@ -163,9 +163,10 @@ def test_quant_serializes_numpy_scalars(monkeypatch):
     monkeypatch.setattr(
         main_mod,
         "ejecutar_analisis_cuantitativo",
-        lambda loteria="luna", eval_window=300, modo="numeros": {
+        lambda loteria="luna", eval_window=300, modo="numeros", target_idx=0: {
             "ok": np.bool_(True),
             "modo": modo,
+            "target_idx": np.int64(target_idx),
             "total_sorteos": np.int64(300),
             "score": np.float64(1.23),
         },
@@ -174,11 +175,16 @@ def test_quant_serializes_numpy_scalars(monkeypatch):
     assert res.status_code == 200
     body = res.json()
     assert body["modo"] == "numeros"
+    assert body["target_idx"] == 0
 
-    res_b10 = client.get("/api/quant?loteria=luna&window=300&modo=base10", headers={"Authorization": "Bearer valid-token"})
+    res_b10 = client.get(
+        "/api/quant?loteria=luna&window=300&modo=base10&target_idx=3",
+        headers={"Authorization": "Bearer valid-token"},
+    )
     assert res_b10.status_code == 200
     assert res_b10.json()["modo"] == "base10"
-    assert body == {"ok": True, "modo": "numeros", "total_sorteos": 300, "score": 1.23}
+    assert res_b10.json()["target_idx"] == 3
+    assert body == {"ok": True, "modo": "numeros", "target_idx": 0, "total_sorteos": 300, "score": 1.23}
 
 
 def test_favicon_assets_served():

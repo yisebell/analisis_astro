@@ -54,7 +54,8 @@
       sortAsc: false
     },
     pronosticos: {
-      modo: 'numeros' // 'numeros' | 'base10'
+      modo: 'numeros', // 'numeros' | 'base10'
+      targetIdx: 0
     },
     secuencial: {
       modo: 'numeros', // 'numeros' | 'base10'
@@ -62,8 +63,16 @@
       maxDepth: 7,
       expandedPos: {},
       randomCifras: {
+        d1: null,
         d2: Math.floor(Math.random() * 10),
-        d3: Math.floor(Math.random() * 10)
+        d3: Math.floor(Math.random() * 10),
+        d4: null
+      },
+      randomMask: {
+        d1: false,
+        d2: true,
+        d3: true,
+        d4: false
       },
       rutaFichero: 'lista_numeros-3.txt',
       showPreview: false
@@ -86,10 +95,13 @@
     },
     quant: {
       modo: 'numeros', // 'numeros' | 'base10'
+      targetIdx: 0,
       evalWindow: 300,
       portfolioMode: 'diversificada', // 'diversificada' | 'max_prob'
       data: null,
       cacheKey: null,
+      baseSorteoReal: null,
+      realNext: null,
       loading: false
     },
     jugadas: {
@@ -682,12 +694,15 @@
 
   function stepSorteoPredictor(predKey, deltaIdx) {
     // deltaIdx: +1 retrocede al sorteo anterior (T-1, T-2...), -1 avanza hacia el actual (0 = En Vivo)
-    const sorteos = obtenerSorteosFiltrados();
+    const sorteos = predKey === 'quant' ? obtenerSorteosActivosBase() : obtenerSorteosFiltrados();
     if (!sorteos || sorteos.length < 2) return;
 
     let maxIdx = Math.min(99, sorteos.length - 5);
     let selectId = '';
-    if (predKey === 'secuencial') {
+    if (predKey === 'pronosticos') {
+      selectId = 'selectSorteoPronosticos';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - 20));
+    } else if (predKey === 'secuencial') {
       selectId = 'selectSorteoSecuencial';
       maxIdx = Math.max(0, Math.min(99, sorteos.length - 6));
     } else if (predKey === 'polinomico') {
@@ -699,6 +714,9 @@
     } else if (predKey === 'mixto') {
       selectId = 'selectSorteoMixto';
       maxIdx = Math.max(0, Math.min(99, sorteos.length - 30));
+    } else if (predKey === 'quant') {
+      selectId = 'selectSorteoQuant';
+      maxIdx = Math.max(0, Math.min(99, sorteos.length - 62));
     } else {
       return;
     }
@@ -720,7 +738,13 @@
     state[predKey].targetIdx = next;
     if (sel) sel.value = String(next);
 
-    if (predKey === 'secuencial') {
+    if (predKey === 'pronosticos') {
+      delete state.calculos.pronosticos;
+      delete state.calculos.pronosticosJEV;
+      delete state.calculos.pronosticosJEVPrimeras;
+      delete state.calculos.pronosticosJEVSignos;
+      delete state.calculos.combinacionesTop5;
+    } else if (predKey === 'secuencial') {
       delete state.calculos.secuencial;
       delete state.calculos.top8Convergencia;
       delete state.calculos.secuencialFusionB10;
@@ -730,6 +754,10 @@
       delete state.calculos.adaptativo;
     } else if (predKey === 'mixto') {
       delete state.calculos.mixto;
+    } else if (predKey === 'quant') {
+      state.quant.cacheKey = null;
+      state.quant.data = null;
+      state.quant.fusion4 = null;
     }
     renderTabActual();
   }
@@ -742,8 +770,9 @@
     const code = e.code || '';
 
     // Teclas + y - para avanzar/retroceder sorteos en predictores con selector de punto de análisis
+    const tabsConSelector = ['pronosticos', 'secuencial', 'polinomico', 'adaptativo', 'mixto', 'quant'];
     if (key === '+' || code === 'NumpadAdd') {
-      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo' || state.tab === 'mixto') {
+      if (tabsConSelector.includes(state.tab)) {
         e.preventDefault();
         stepSorteoPredictor(state.tab, -1); // Avanzar hacia el resultado más actual (targetIdx -> 0)
       }
@@ -751,7 +780,7 @@
     }
 
     if (key === '-' || code === 'NumpadSubtract') {
-      if (state.tab === 'secuencial' || state.tab === 'polinomico' || state.tab === 'adaptativo' || state.tab === 'mixto') {
+      if (tabsConSelector.includes(state.tab)) {
         e.preventDefault();
         stepSorteoPredictor(state.tab, +1); // Retroceder 1 sorteo hacia atrás (T-1, T-2...)
       }
@@ -1267,6 +1296,56 @@
     bindSortableTable('tableCifras1', state.cifras1, renderCifras1, ['num']);
 
     // Eventos del Laboratorio Cuantitativo (ML)
+    const selectSorteoQuant = document.getElementById('selectSorteoQuant');
+    const btnResetSorteoQuant = document.getElementById('btnResetSorteoQuant');
+    if (selectSorteoQuant) {
+      selectSorteoQuant.addEventListener('change', (e) => {
+        state.quant.targetIdx = parseInt(e.target.value, 10) || 0;
+        state.quant.cacheKey = null;
+        state.quant.data = null;
+        state.quant.fusion4 = null;
+        cargarYRenderizarQuant(true);
+      });
+    }
+    if (btnResetSorteoQuant) {
+      btnResetSorteoQuant.addEventListener('click', () => {
+        state.quant.targetIdx = 0;
+        if (selectSorteoQuant) selectSorteoQuant.value = '0';
+        state.quant.cacheKey = null;
+        state.quant.data = null;
+        state.quant.fusion4 = null;
+        cargarYRenderizarQuant(true);
+        mostrarToast('Regresando al sorteo actual en vivo (Lab Cuantitativo)', 'info');
+      });
+    }
+
+    const selectSorteoPronosticos = document.getElementById('selectSorteoPronosticos');
+    const btnResetSorteoPronosticos = document.getElementById('btnResetSorteoPronosticos');
+    if (selectSorteoPronosticos) {
+      selectSorteoPronosticos.addEventListener('change', (e) => {
+        state.pronosticos.targetIdx = parseInt(e.target.value, 10) || 0;
+        delete state.calculos.pronosticos;
+        delete state.calculos.pronosticosJEV;
+        delete state.calculos.pronosticosJEVPrimeras;
+        delete state.calculos.pronosticosJEVSignos;
+        delete state.calculos.combinacionesTop5;
+        renderTabActual();
+      });
+    }
+    if (btnResetSorteoPronosticos) {
+      btnResetSorteoPronosticos.addEventListener('click', () => {
+        state.pronosticos.targetIdx = 0;
+        if (selectSorteoPronosticos) selectSorteoPronosticos.value = '0';
+        delete state.calculos.pronosticos;
+        delete state.calculos.pronosticosJEV;
+        delete state.calculos.pronosticosJEVPrimeras;
+        delete state.calculos.pronosticosJEVSignos;
+        delete state.calculos.combinacionesTop5;
+        renderTabActual();
+        mostrarToast('Regresando al sorteo actual en vivo (Pronósticos IA)', 'info');
+      });
+    }
+
     const selectQuantWindow = document.getElementById('selectQuantWindow');
     if (selectQuantWindow) {
       selectQuantWindow.addEventListener('change', (e) => {
@@ -1392,16 +1471,65 @@
       btnGuardarListaNube.addEventListener('click', guardarListaUsuarioEnNube);
     }
 
+    const actualizarLabelBtnComodin = () => {
+      const txtEl = document.getElementById('txtBtnResorteoComodin');
+      if (!txtEl) return;
+      const mask = state.secuencial.randomMask || { d1: false, d2: true, d3: true, d4: false };
+      const activos = [];
+      if (mask.d1) activos.push('C1');
+      if (mask.d2) activos.push('C2');
+      if (mask.d3) activos.push('C3');
+      if (mask.d4) activos.push('C4');
+      if (activos.length === 4) {
+        txtEl.textContent = '🎲 Re-sortear Todos (C1–C4)';
+      } else if (activos.length > 0) {
+        txtEl.textContent = `🎲 Re-sortear ${activos.join(', ')}`;
+      } else {
+        txtEl.textContent = '🎲 Re-sortear (elige C1–C4)';
+      }
+    };
+
+    document.querySelectorAll('[data-comodin-pos]').forEach(chk => {
+      const pos = chk.getAttribute('data-comodin-pos');
+      if (pos && state.secuencial.randomMask && pos in state.secuencial.randomMask) {
+        chk.checked = !!state.secuencial.randomMask[pos];
+      }
+      chk.addEventListener('change', () => {
+        if (!pos) return;
+        state.secuencial.randomMask[pos] = !!chk.checked;
+        actualizarLabelBtnComodin();
+      });
+    });
+    actualizarLabelBtnComodin();
+
     const btnGenerarRandomCifras = document.getElementById('btnGenerarRandomCifras');
     if (btnGenerarRandomCifras) {
       btnGenerarRandomCifras.addEventListener('click', () => {
-        state.secuencial.randomCifras = {
-          d2: Math.floor(Math.random() * 10),
-          d3: Math.floor(Math.random() * 10)
-        };
+        const mask = state.secuencial.randomMask || { d1: false, d2: true, d3: true, d4: false };
+        const posiciones = ['d1', 'd2', 'd3', 'd4'].filter(p => mask[p]);
+        if (!posiciones.length) {
+          mostrarToast('Marca al menos un dígito (C1, C2, C3 o C4) para re-sortear.', 'info');
+          return;
+        }
+        const genPrev = generarContenidoFicheroApuestas();
+        const prevMap = genPrev
+          ? { d1: parseInt(genPrev.firstDigit, 10), d2: parseInt(genPrev.d2, 10), d3: parseInt(genPrev.d3, 10), d4: parseInt(genPrev.lastDigit, 10) }
+          : state.secuencial.randomCifras;
+
+        const cambiosTxt = [];
+        posiciones.forEach(pos => {
+          const prevVal = prevMap[pos];
+          let nextVal = Math.floor(Math.random() * 10);
+          if (typeof prevVal === 'number' && !isNaN(prevVal) && nextVal === prevVal) {
+            nextVal = (nextVal + 1 + Math.floor(Math.random() * 9)) % 10;
+          }
+          state.secuencial.randomCifras[pos] = nextVal;
+          cambiosTxt.push(`${pos.toUpperCase().replace('D', 'C')}=${nextVal}`);
+        });
+
         actualizarPreviewFichero();
         const gen = generarContenidoFicheroApuestas();
-        mostrarToast(`Nuevas cifras 2 y 3: ${state.secuencial.randomCifras.d2} y ${state.secuencial.randomCifras.d3} (Comodín: ${gen ? gen.numEspecial : '----'})`, 'info');
+        mostrarToast(`Re-sorteo (${cambiosTxt.join(', ')}) · Comodín: #${gen ? gen.numEspecial : '----'}`, 'info');
       });
     }
 
@@ -2086,9 +2214,14 @@
     }
     if (tabId === 'pronosticos' && !state.calculos.pronosticos) {
       const modoP = state.pronosticos.modo || 'numeros';
-      const serieP = obtenerSerieParaPredictor(sorteos, modoP);
+      const maxIdxP = Math.max(0, Math.min(99, sorteos.length - 20));
+      const tIdxP = Math.max(0, Math.min(state.pronosticos.targetIdx || 0, maxIdxP));
+      state.pronosticos.targetIdx = tIdxP;
+      const sorteosP = tIdxP > 0 ? sorteos.slice(tIdxP) : sorteos;
+      const serieP = obtenerSerieParaPredictor(sorteosP, modoP);
       state.calculos.pronosticosModo = modoP;
-      state.calculos.pronosticosBaseSorteo = sorteos[0] || null;
+      state.calculos.pronosticosBaseSorteo = sorteosP[0] || sorteos[0] || null;
+      state.calculos.pronosticosRealNext = tIdxP > 0 ? (sorteos[tIdxP - 1] || null) : null;
       state.calculos.pronosticos = AstroEngine.computePronosticos(serieP);
       if (typeof AstroEngine.computePronosticosJEV === 'function') {
         state.calculos.pronosticosJEV = AstroEngine.computePronosticosJEV(serieP);
@@ -2097,7 +2230,7 @@
         state.calculos.pronosticosJEVPrimeras = AstroEngine.computePronosticosJEVPrimeras(serieP);
       }
       if (typeof AstroEngine.computePronosticosJEVSignos === 'function') {
-        state.calculos.pronosticosJEVSignos = AstroEngine.computePronosticosJEVSignos(sorteos);
+        state.calculos.pronosticosJEVSignos = AstroEngine.computePronosticosJEVSignos(sorteosP);
       }
       if (typeof AstroEngine.computeCombinacionesTop5 === 'function') {
         state.calculos.combinacionesTop5 = AstroEngine.computeCombinacionesTop5(
@@ -3892,11 +4025,97 @@
     `).join('');
   }
 
-  // 10. Pronósticos & Proyecciones Inteligentes (con botón de Recalcular y Módulos JEV)
+  // 10. Pronósticos & Proyecciones Inteligentes (con selector En Vivo / Simulación y Módulos JEV)
+  function renderPanelBacktestLista(panelId, tituloModelo, realNext, candidatos) {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    if (!realNext) {
+      panel.style.display = 'none';
+      panel.innerHTML = '';
+      return;
+    }
+
+    const realNum = String(realNext.n || '').padStart(4, '0').slice(0, 4);
+    const realSigNorm = normSignoAcierto(realNext.s);
+    const aciertos = [];
+    (candidatos || []).forEach(c => {
+      const num = String(c.numero || '').padStart(4, '0').slice(0, 4);
+      const es4C = num === realNum;
+      const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
+      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
+      const sigNorm = normSignoAcierto(c.signo);
+      const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
+      if (es4C || es3C || es2C) {
+        aciertos.push({ ...c, numero: num, es4C, es3C, es2C, esSigno });
+      }
+    });
+
+    const resumenHtml = aciertos.length
+      ? aciertos.map(a => {
+          const bCls = a.es4C ? 'badge-warning' : (a.es3C ? 'badge-success' : 'badge-info');
+          const lbl = a.es4C ? '🏆 4C EXACTAS' : (a.es3C ? '🎯 3C FIN' : '✨ 2C FIN');
+          return `<span class="badge ${bCls}" style="font-size:0.74rem;padding:0.22rem 0.55rem;">${lbl} · <strong class="col-mono">#${a.numero}</strong> (${a.origen}${a.esSigno ? ` + ${a.signo} ✓` : ''})</span>`;
+        }).join('')
+      : '<span style="font-size:0.78rem;color:var(--text-muted);">Sin acierto de 2C/3C/4C finales en los bloques evaluados para este sorteo.</span>';
+
+    panel.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.65rem;">
+        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+          <span class="badge badge-warning" style="font-size:0.74rem;">🧪 Simulación ${tituloModelo}</span>
+          <span style="font-size:0.82rem;color:var(--text-muted);">Resultado real siguiente (<strong class="col-mono">${formatearFechaHumana(realNext.f)}</strong>):</span>
+          <strong class="col-mono" style="font-size:1.05rem;color:var(--accent-cyan);">#${realNum}</strong>
+          <span>${realNext.s ? renderSignoWithIcon(realNext.s, 14) : ''}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+          ${resumenHtml}
+        </div>
+      </div>
+    `;
+    panel.style.display = 'block';
+  }
+
   function renderPronosticos() {
+    const sorteos = obtenerSorteosFiltrados();
     const modoP = state.pronosticos.modo || 'numeros';
-    const baseS = state.calculos.pronosticosBaseSorteo || obtenerSorteosFiltrados()[0] || null;
+    const baseS = state.calculos.pronosticosBaseSorteo || sorteos[0] || null;
+    const baseNum = (baseS && baseS.n) || '0000';
     renderBannerBase10('pronosticosBase10Banner', modoP === 'base10', baseS);
+
+    // Selector de Sorteos (En Vivo / Simulación)
+    const select = document.getElementById('selectSorteoPronosticos');
+    if (select && sorteos.length) {
+      const cantOpciones = Math.min(100, Math.max(1, sorteos.length - 19));
+      const cacheKey = `${state.loteria}-${state.timeWindow}-${cantOpciones}-${sorteos[0].f}-${sorteos[0].n}`;
+      if (select.dataset.cacheKey !== cacheKey) {
+        select.innerHTML = '';
+        for (let i = 0; i < cantOpciones; i++) {
+          const s = sorteos[i];
+          const opt = document.createElement('option');
+          opt.value = i.toString();
+          const signoTxt = s.s ? `${getSignoUnicode(s.s)} ${s.s}` : '';
+          opt.textContent = (i === 0)
+            ? `🔴 En Vivo: ${s.f} (#${s.n} ${signoTxt})`
+            : `T-${i}: ${s.f} (#${s.n} ${signoTxt})`;
+          select.appendChild(opt);
+        }
+        select.dataset.cacheKey = cacheKey;
+      }
+      select.value = String(state.pronosticos.targetIdx || 0);
+      syncFloatingBarSummaries();
+    }
+
+    // Backtest visual cuando está en modo simulación (targetIdx > 0)
+    const realNextP = state.calculos.pronosticosRealNext || null;
+    const candsP = [];
+    (state.calculos.combinacionesTop5 || []).slice(0, 5).forEach((c, i) => {
+      const proj = proyectarNumSiBase10(c.numero, baseNum, modoP);
+      candsP.push({ numero: proj.numero, signo: c.signo, origen: `Top 5 #${i + 1}` });
+    });
+    (state.calculos.pronosticos || []).slice(0, 8).forEach((p, i) => {
+      const proj = proyectarNumSiBase10(p.num, baseNum, modoP);
+      candsP.push({ numero: proj.numero, signo: '', origen: `Proy. 4C #${i + 1}` });
+    });
+    renderPanelBacktestLista('panelBacktestPronosticos', 'Pronósticos IA', realNextP, candsP);
 
     renderCombinacionesTop5();
     renderPronosticosJEVPrimeras();
@@ -3910,13 +4129,17 @@
       btnRecalc._bound = true;
       btnRecalc.addEventListener('click', () => {
         btnRecalc.classList.add('loading');
-        // Forzar recálculo completo de pronósticos respetando el modo activo
-        const sorteos = obtenerSorteosFiltrados();
+        // Forzar recálculo completo de pronósticos respetando el modo y punto de análisis activos
+        const sorteosAll = obtenerSorteosFiltrados();
         const mAct = state.pronosticos.modo || 'numeros';
-        const serieP = obtenerSerieParaPredictor(sorteos, mAct);
-        if (sorteos.length) {
+        const maxIdxP = Math.max(0, Math.min(99, sorteosAll.length - 20));
+        const tIdxP = Math.max(0, Math.min(state.pronosticos.targetIdx || 0, maxIdxP));
+        const sorteosP = tIdxP > 0 ? sorteosAll.slice(tIdxP) : sorteosAll;
+        const serieP = obtenerSerieParaPredictor(sorteosP, mAct);
+        if (sorteosP.length) {
           state.calculos.pronosticosModo = mAct;
-          state.calculos.pronosticosBaseSorteo = sorteos[0] || null;
+          state.calculos.pronosticosBaseSorteo = sorteosP[0] || null;
+          state.calculos.pronosticosRealNext = tIdxP > 0 ? (sorteosAll[tIdxP - 1] || null) : null;
           state.calculos.pronosticos = AstroEngine.computePronosticos(serieP);
           if (typeof AstroEngine.computePronosticosJEV === 'function') {
             state.calculos.pronosticosJEV = AstroEngine.computePronosticosJEV(serieP);
@@ -3925,7 +4148,7 @@
             state.calculos.pronosticosJEVPrimeras = AstroEngine.computePronosticosJEVPrimeras(serieP);
           }
           if (typeof AstroEngine.computePronosticosJEVSignos === 'function') {
-            state.calculos.pronosticosJEVSignos = AstroEngine.computePronosticosJEVSignos(sorteos);
+            state.calculos.pronosticosJEVSignos = AstroEngine.computePronosticosJEVSignos(sorteosP);
           }
           if (typeof AstroEngine.computeCombinacionesTop5 === 'function') {
             state.calculos.combinacionesTop5 = AstroEngine.computeCombinacionesTop5(
@@ -3936,12 +4159,7 @@
             );
           }
         }
-        renderBannerBase10('pronosticosBase10Banner', mAct === 'base10', state.calculos.pronosticosBaseSorteo);
-        renderCombinacionesTop5();
-        renderPronosticosJEVPrimeras();
-        renderPronosticosJEV();
-        renderPronosticosJEVSignos();
-        renderPronosticos4C();
+        renderPronosticos();
 
         // Actualizar timestamp
         const tsEl = document.getElementById('pronosticosTimestamp');
@@ -6109,9 +6327,37 @@
   // ============================================================================
   // 10C. LABORATORIO CUANTITATIVO (ML + FORENSE + CARTERA ÓPTIMA)
   // ============================================================================
+  function poblarSelectorSorteoQuant() {
+    const select = document.getElementById('selectSorteoQuant');
+    const sorteosBase = obtenerSorteosActivosBase();
+    if (!select || !sorteosBase || !sorteosBase.length) return;
+    const cantOpciones = Math.min(100, Math.max(1, sorteosBase.length - 61));
+    const cacheKey = `${state.loteria}-${cantOpciones}-${sorteosBase[0].f}-${sorteosBase[0].n}`;
+    if (select.dataset.cacheKey !== cacheKey) {
+      select.innerHTML = '';
+      for (let i = 0; i < cantOpciones; i++) {
+        const s = sorteosBase[i];
+        const opt = document.createElement('option');
+        opt.value = i.toString();
+        const signoTxt = s.s ? `${getSignoUnicode(s.s)} ${s.s}` : '';
+        opt.textContent = (i === 0)
+          ? `🔴 En Vivo: ${s.f} (#${s.n} ${signoTxt})`
+          : `T-${i}: ${s.f} (#${s.n} ${signoTxt})`;
+        select.appendChild(opt);
+      }
+      select.dataset.cacheKey = cacheKey;
+    }
+    const maxIdxQ = Math.max(0, cantOpciones - 1);
+    state.quant.targetIdx = Math.max(0, Math.min(state.quant.targetIdx || 0, maxIdxQ));
+    select.value = String(state.quant.targetIdx);
+    syncFloatingBarSummaries();
+  }
+
   async function cargarYRenderizarQuant(force = false) {
+    poblarSelectorSorteoQuant();
     const modoQ = state.quant.modo || 'numeros';
-    const key = `${state.loteria}-${state.quant.evalWindow}-${modoQ}`;
+    const tIdxQ = state.quant.targetIdx || 0;
+    const key = `${state.loteria}-${state.quant.evalWindow}-${modoQ}-${tIdxQ}`;
     if (!force && state.quant.data && state.quant.cacheKey === key) {
       renderQuant();
       return;
@@ -6126,7 +6372,7 @@
       banner.innerHTML = `
         <div class="edge-dot"></div>
         <div>
-          <div class="edge-title">Ejecutando motor cuantitativo${modoQ === 'base10' ? ' (Distancias Base 10)' : ''} (Walk-Forward ${state.quant.evalWindow} sorteos)...</div>
+          <div class="edge-title">Ejecutando motor cuantitativo${modoQ === 'base10' ? ' (Distancias Base 10)' : ''}${tIdxQ > 0 ? ` · Simulación T-${tIdxQ}` : ''} (Walk-Forward ${state.quant.evalWindow} sorteos)...</div>
           <div class="edge-desc">Evaluando χ², FDR Benjamini-Hochberg, Factor de Bayes, CUSUM, CTW, Regresión Logística L2 y Covering Design.</div>
         </div>
       `;
@@ -6138,7 +6384,10 @@
 
     let payload = null;
     try {
-      const res = await apiFetch(`/api/quant?loteria=${encodeURIComponent(state.loteria)}&window=${state.quant.evalWindow}&modo=${encodeURIComponent(modoQ)}&t=${Date.now()}`, { cache: 'no-store' });
+      const res = await apiFetch(
+        `/api/quant?loteria=${encodeURIComponent(state.loteria)}&window=${state.quant.evalWindow}&modo=${encodeURIComponent(modoQ)}&target_idx=${tIdxQ}&t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
       if (res.ok) {
         payload = await res.json();
       }
@@ -6148,10 +6397,15 @@
 
     if (!payload || !payload.ok) {
       if (window.AstroQuant && typeof window.AstroQuant.computeFallbackJS === 'function') {
-        const sorteosBase = obtenerSorteosActivosBase();
+        const sorteosAll = obtenerSorteosActivosBase();
+        const sorteosBase = tIdxQ > 0 ? sorteosAll.slice(tIdxQ) : sorteosAll;
         const serieQ = obtenerSerieParaPredictor(sorteosBase, modoQ);
         payload = window.AstroQuant.computeFallbackJS(serieQ, state.loteria, state.quant.evalWindow);
-        if (payload) payload.modo = modoQ;
+        if (payload) {
+          payload.modo = modoQ;
+          payload.target_idx = tIdxQ;
+          payload.real_next = tIdxQ > 0 ? (sorteosAll[tIdxQ - 1] || null) : null;
+        }
       }
     }
 
@@ -6174,14 +6428,20 @@
   }
 
   function renderQuant() {
+    poblarSelectorSorteoQuant();
     const q = state.quant.data;
     const QMod = window.AstroQuant;
     if (!q || !QMod) return;
 
     const modoQ = state.quant.modo || 'numeros';
     const esB10 = modoQ === 'base10';
-    const sorteosBaseQuant = obtenerSorteosActivosBase();
+    const tIdxQ = state.quant.targetIdx || 0;
+    const sorteosAllQuant = obtenerSorteosActivosBase();
+    const sorteosBaseQuant = tIdxQ > 0 ? sorteosAllQuant.slice(tIdxQ) : sorteosAllQuant;
     const baseSorteoReal = sorteosBaseQuant[0] || q.ultimo_sorteo || null;
+    const realNextQ = tIdxQ > 0 ? (q.real_next || sorteosAllQuant[tIdxQ - 1] || null) : null;
+    state.quant.baseSorteoReal = baseSorteoReal;
+    state.quant.realNext = realNextQ;
     const baseNum = (baseSorteoReal && baseSorteoReal.n) ? baseSorteoReal.n : '0000';
     renderBannerBase10('quantBase10Banner', esB10, baseSorteoReal);
 
@@ -6219,6 +6479,23 @@
       console.error('Error en computeFusionEntropicaCuantitativa:', err);
     }
     state.quant.fusion4 = fusion4;
+
+    // Panel de Verificación Backtesting (cuando targetIdx > 0)
+    const candsQ = [];
+    if (fusion4 && Array.isArray(fusion4.tickets)) {
+      fusion4.tickets.forEach(t => {
+        const proj = proyectarNumSiBase10(t.numero, baseNum, modoQ);
+        candsQ.push({ numero: proj.numero, signo: t.signo, origen: `Élite #${t.rank}` });
+      });
+    }
+    const portActQ = q.cartera && (q.cartera[state.quant.portfolioMode || 'diversificada'] || q.cartera.diversificada);
+    if (portActQ && Array.isArray(portActQ.tickets)) {
+      portActQ.tickets.forEach((t, i) => {
+        const proj = proyectarNumSiBase10(t.numero, baseNum, modoQ);
+        candsQ.push({ numero: proj.numero, signo: t.signo, origen: `Cartera #${i + 1}` });
+      });
+    }
+    renderPanelBacktestLista('panelBacktestQuant', 'Lab Cuantitativo', realNextQ, candsQ);
 
     if (!fusion4 && fusionGridEl) {
       renderFlatSummaryStrip('quantFusion4Grid', []);
@@ -7543,6 +7820,7 @@
 
   async function cargarYRenderizarJugadas() {
     sincronizarCambioDeDiaEnFiltroJugadas();
+    renderPanelHistoricoResultadosActuales();
     if (!state.jugadas.loaded) {
       await cargarJugadasUsuario(false);
     } else {
@@ -7928,7 +8206,232 @@
     }
   }
 
+  function describirTiempoAtras(fechaAntISO, fechaRefISO) {
+    if (!fechaAntISO || !fechaRefISO) return '';
+    const d1 = new Date(`${fechaAntISO}T00:00:00`);
+    const d2 = new Date(`${fechaRefISO}T00:00:00`);
+    if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return '';
+    const dias = Math.round((d2.getTime() - d1.getTime()) / 86400000);
+    if (dias <= 0) return 'mismo día';
+    if (dias === 1) return 'hace 1 día';
+    if (dias < 30) return `hace ${dias} días`;
+    const meses = Math.floor(dias / 30.4375);
+    if (meses < 12) return `hace ${meses} mes${meses === 1 ? '' : 'es'}`;
+    const anios = Math.floor(dias / 365.25);
+    const mesesRest = Math.floor((dias - anios * 365.25) / 30.4375);
+    return mesesRest > 0
+      ? `hace ${anios} año${anios === 1 ? '' : 's'} y ${mesesRest} mes${mesesRest === 1 ? '' : 'es'}`
+      : `hace ${anios} año${anios === 1 ? '' : 's'}`;
+  }
+
+  function renderPanelHistoricoResultadosActuales() {
+    const panel = document.getElementById('panelHistoricoResultadosActuales');
+    if (!panel || !state.data) return;
+
+    const lunaArr = Array.isArray(state.data.luna) ? state.data.luna : [];
+    const solArr = Array.isArray(state.data.sol) ? state.data.sol : [];
+    if (!lunaArr.length && !solArr.length) {
+      panel.style.display = 'none';
+      return;
+    }
+
+    const analizarLoteria = (lotKey, nombre, icono, arr) => {
+      if (!arr.length) return null;
+      const actual = arr[0];
+      const num4 = String(actual.n || '').padStart(4, '0').slice(0, 4);
+      const num3 = num4.slice(1, 4);
+      const fechaActual = actual.f || '';
+
+      const hits4C = [];
+      const hits3C = [];
+
+      const escanear = (origenKey, lista) => {
+        for (let i = 0; i < lista.length; i++) {
+          const r = lista[i];
+          if (!r || !r.n) continue;
+          const rNum = String(r.n).padStart(4, '0').slice(0, 4);
+          if (origenKey === lotKey && r.f === fechaActual && rNum === num4 && i === 0) continue;
+          if (rNum === num4) {
+            hits4C.push({ f: r.f || '', n: rNum, s: r.s || '', lot: origenKey });
+          } else if (rNum.slice(1, 4) === num3) {
+            hits3C.push({ f: r.f || '', n: rNum, s: r.s || '', lot: origenKey });
+          }
+        }
+      };
+
+      escanear('luna', lunaArr);
+      escanear('sol', solArr);
+
+      hits4C.sort((a, b) => (b.f || '').localeCompare(a.f || ''));
+      hits3C.sort((a, b) => (b.f || '').localeCompare(a.f || ''));
+
+      return {
+        lotKey,
+        nombre,
+        icono,
+        actual: { f: fechaActual, n: num4, n3: num3, s: actual.s || '' },
+        hits4C,
+        hits3C
+      };
+    };
+
+    const bloques = [
+      analizarLoteria('luna', 'Astro Luna', '🌙', lunaArr),
+      analizarLoteria('sol', 'Astro Sol', '☀️', solArr)
+    ].filter(Boolean);
+
+    const hayAlguno = bloques.some(b => b.hits4C.length > 0 || b.hits3C.length > 0);
+    if (!hayAlguno) {
+      panel.style.display = 'none';
+      return;
+    }
+
+    let colapsado = false;
+    try {
+      colapsado = localStorage.getItem('astro_jug_hist_actual_collapsed') === '1';
+    } catch (e) {}
+
+    const renderPill = (item, fechaRef, es4C) => {
+      const lotIco = item.lot === 'luna' ? '🌙 Luna' : '☀️ Sol';
+      const haceTxt = describirTiempoAtras(item.f, fechaRef);
+      const numMostrar = es4C
+        ? `<strong class="col-mono" style="color:#fbbf24;">#${item.n}</strong>`
+        : `<span class="col-mono">${item.n[0]}<strong style="color:#34d399;">${item.n.slice(1, 4)}</strong></span>`;
+      const sigTxt = item.s ? `<span>${renderSignoWithIcon(item.s, 12)}</span>` : '';
+      return `
+        <span class="jug-hist-date-pill ${es4C ? 'is-4c' : 'is-3c'}" title="Cayó el ${formatearFechaHumana(item.f)} en ${lotIco} (${haceTxt})">
+          <strong class="col-mono">${formatearFechaHumana(item.f)}</strong>
+          <span>·</span>
+          ${numMostrar}
+          <span style="opacity:0.85;">${lotIco}</span>
+          ${sigTxt}
+          ${haceTxt ? `<span style="color:var(--text-muted);font-size:0.68rem;">(${haceTxt})</span>` : ''}
+        </span>
+      `;
+    };
+
+    const cardsHtml = bloques.map(b => {
+      const lim4 = 8;
+      const lim3 = 6;
+      const html4C = b.hits4C.length
+        ? `
+          <div class="jug-hist-chips-list">
+            ${b.hits4C.slice(0, lim4).map(it => renderPill(it, b.actual.f, true)).join('')}
+          </div>
+          ${b.hits4C.length > lim4 ? `
+            <div class="jug-hist-chips-list" id="jugHistExtra4_${b.lotKey}" style="display:none;margin-top:0.35rem;">
+              ${b.hits4C.slice(lim4).map(it => renderPill(it, b.actual.f, true)).join('')}
+            </div>
+            <button type="button" class="btn-action" data-jug-hist-more="jugHistExtra4_${b.lotKey}" style="align-self:flex-start;padding:0.18rem 0.55rem;font-size:0.71rem;margin-top:0.3rem;">
+              Ver ${b.hits4C.length - lim4} fecha(s) más de 4C ▾
+            </button>
+          ` : ''}
+        `
+        : '<span style="font-size:0.76rem;color:var(--text-muted);">Inédito en 4 cifras exactas (no había caído antes en el histórico completo).</span>';
+
+      const html3C = b.hits3C.length
+        ? `
+          <div class="jug-hist-chips-list">
+            ${b.hits3C.slice(0, lim3).map(it => renderPill(it, b.actual.f, false)).join('')}
+          </div>
+          ${b.hits3C.length > lim3 ? `
+            <div class="jug-hist-chips-list" id="jugHistExtra3_${b.lotKey}" style="display:none;margin-top:0.35rem;">
+              ${b.hits3C.slice(lim3).map(it => renderPill(it, b.actual.f, false)).join('')}
+            </div>
+            <button type="button" class="btn-action" data-jug-hist-more="jugHistExtra3_${b.lotKey}" style="align-self:flex-start;padding:0.18rem 0.55rem;font-size:0.71rem;margin-top:0.3rem;">
+              Ver ${b.hits3C.length - lim3} fecha(s) más de 3C (*${b.actual.n3}) ▾
+            </button>
+          ` : ''}
+        `
+        : '<span style="font-size:0.76rem;color:var(--text-muted);">Sin apariciones previas de las 3 cifras finales.</span>';
+
+      return `
+        <div class="jug-hist-lot-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.45rem;border-bottom:1px solid var(--border-subtle);padding-bottom:0.5rem;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <strong>${b.icono} ${b.nombre}</strong>
+              <span class="badge badge-info col-mono" style="font-size:0.7rem;">${formatearFechaHumana(b.actual.f)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.45rem;">
+              <span class="col-mono" style="font-size:1.08rem;font-weight:900;color:var(--accent-cyan);">#${b.actual.n}</span>
+              ${b.actual.s ? renderSignoWithIcon(b.actual.s, 14) : ''}
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.3rem;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <span style="font-size:0.73rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#fbbf24;">🏆 4 Cifras (#${b.actual.n})</span>
+              <span class="badge ${b.hits4C.length ? 'badge-warning' : ''}" style="font-size:0.68rem;">
+                ${b.hits4C.length ? `Cayó ${b.hits4C.length} ${b.hits4C.length === 1 ? 'vez' : 'veces'} antes` : '0 veces antes'}
+              </span>
+            </div>
+            ${html4C}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.3rem;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <span style="font-size:0.73rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#34d399;">🎯 3 Cifras Finales (*${b.actual.n3})</span>
+              <span class="badge ${b.hits3C.length ? 'badge-success' : ''}" style="font-size:0.68rem;">
+                ${b.hits3C.length ? `Cayó ${b.hits3C.length} ${b.hits3C.length === 1 ? 'vez' : 'veces'} antes` : '0 veces antes'}
+              </span>
+            </div>
+            ${html3C}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    panel.innerHTML = `
+      <div class="panel-header" style="flex-wrap:wrap;gap:0.6rem;margin-bottom:${colapsado ? '0' : '0.85rem'};">
+        <div class="panel-title">
+          <span style="font-size:1.3rem;">🕰️</span>
+          <div>
+            <h3 style="font-size:1.04rem;font-weight:800;">Histórico Completo del Resultado Actual (4 Cifras y 3 Cifras)</h3>
+            <p style="font-size:0.77rem;color:var(--text-muted);margin-top:0.15rem;">
+              Verifica si el último resultado oficial de Astro Luna y Astro Sol (4C exactas o 3C finales) ya había caído en todo el histórico y muestra cuándo ocurrió.
+            </p>
+          </div>
+        </div>
+        <button type="button" id="btnToggleJugHistActual" class="btn-action" style="font-size:0.75rem;">
+          ${colapsado ? '▼ Mostrar' : '▲ Ocultar'}
+        </button>
+      </div>
+      <div id="jugHistActualBody" style="display:${colapsado ? 'none' : 'block'};">
+        <div class="jug-hist-lot-grid">${cardsHtml}</div>
+      </div>
+    `;
+    panel.style.display = 'block';
+
+    const btnTog = document.getElementById('btnToggleJugHistActual');
+    const bodyEl = document.getElementById('jugHistActualBody');
+    if (btnTog && bodyEl) {
+      btnTog.addEventListener('click', () => {
+        const oculto = bodyEl.style.display !== 'none';
+        bodyEl.style.display = oculto ? 'none' : 'block';
+        btnTog.textContent = oculto ? '▼ Mostrar' : '▲ Ocultar';
+        const hdr = panel.querySelector('.panel-header');
+        if (hdr) hdr.style.marginBottom = oculto ? '0' : '0.85rem';
+        try { localStorage.setItem('astro_jug_hist_actual_collapsed', oculto ? '1' : '0'); } catch (e) {}
+      });
+    }
+
+    panel.querySelectorAll('[data-jug-hist-more]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-jug-hist-more');
+        const extra = targetId ? document.getElementById(targetId) : null;
+        if (!extra) return;
+        const visible = extra.style.display !== 'none';
+        extra.style.display = visible ? 'none' : 'flex';
+        btn.textContent = visible
+          ? (btn.dataset.origLabel || 'Ver más ▾')
+          : 'Ocultar adicionales ▴';
+      });
+      btn.dataset.origLabel = btn.textContent.trim();
+    });
+  }
+
   function renderMisJugadas() {
+    renderPanelHistoricoResultadosActuales();
     poblarFiltroOrigenJugadas();
     actualizarIconosOrdenJugadas();
     const filtradas = obtenerJugadasFiltradasConEval();
@@ -9117,7 +9620,9 @@
       const q = state.quant && state.quant.data;
       const modo = state.quant.portfolioMode || 'diversificada';
       const modoQ = state.quant.modo || 'numeros';
-      const baseQ = (obtenerSorteosActivosBase()[0] && obtenerSorteosActivosBase()[0].n) || ultBase;
+      const baseQ = (state.quant.baseSorteoReal && state.quant.baseSorteoReal.n)
+        || (obtenerSorteosActivosBase()[0] && obtenerSorteosActivosBase()[0].n)
+        || ultBase;
       const port = q && q.cartera && (q.cartera[modo] || q.cartera.diversificada);
       if (!port || !port.tickets) return null;
       return {
@@ -9136,7 +9641,9 @@
       const f4 = state.quant && state.quant.fusion4;
       if (!f4 || !f4.tickets || !f4.tickets.length) return null;
       const modoQ = state.quant.modo || 'numeros';
-      const baseQ = (obtenerSorteosActivosBase()[0] && obtenerSorteosActivosBase()[0].n) || ultBase;
+      const baseQ = (state.quant.baseSorteoReal && state.quant.baseSorteoReal.n)
+        || (obtenerSorteosActivosBase()[0] && obtenerSorteosActivosBase()[0].n)
+        || ultBase;
       return {
         titulo: `Bloque Élite (4)${modoQ === 'base10' ? ' Base 10' : ''} — Convergencia Entrópica × Lab Cuantitativo`,
         origen: modoQ === 'base10' ? 'Fusión Oro × Cuantitativo (Base 10)' : 'Fusión Oro × Cuantitativo',
@@ -10025,14 +10532,18 @@
       numero: proyectarNumSiBase10(item.numero, bS, mS).numero
     }));
 
-    // Conteo de frecuencias para identificar la primera cifra y última cifra más común
+    // Conteo de frecuencias para identificar cada cifra base más común en los Top 8
     const countsD1 = {};
+    const countsD2 = {};
+    const countsD3 = {};
     const countsD4 = {};
     const countsSignos = {};
 
     top8.forEach(item => {
       const n = item.numero;
       countsD1[n[0]] = (countsD1[n[0]] || 0) + 1;
+      countsD2[n[1]] = (countsD2[n[1]] || 0) + 1;
+      countsD3[n[2]] = (countsD3[n[2]] || 0) + 1;
       countsD4[n[3]] = (countsD4[n[3]] || 0) + 1;
       if (item.signo) {
         const s = item.signo.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -10040,8 +10551,10 @@
       }
     });
 
-    const firstDigit = Object.keys(countsD1).sort((a, b) => countsD1[b] - countsD1[a])[0] || top8[0].numero[0];
-    const lastDigit = Object.keys(countsD4).sort((a, b) => countsD4[b] - countsD4[a])[0] || top8[0].numero[3];
+    const baseD1 = Object.keys(countsD1).sort((a, b) => countsD1[b] - countsD1[a])[0] || top8[0].numero[0];
+    const baseD2 = Object.keys(countsD2).sort((a, b) => countsD2[b] - countsD2[a])[0] || top8[0].numero[1];
+    const baseD3 = Object.keys(countsD3).sort((a, b) => countsD3[b] - countsD3[a])[0] || top8[0].numero[2];
+    const baseD4 = Object.keys(countsD4).sort((a, b) => countsD4[b] - countsD4[a])[0] || top8[0].numero[3];
 
     // Signo más común del pronóstico, asegurando no duplicar con LEO ni ESCORPION
     const sortedSignos = Object.keys(countsSignos).sort((a, b) => countsSignos[b] - countsSignos[a]);
@@ -10050,8 +10563,11 @@
       signoComun = 'LIBRA';
     }
 
-    const d2 = state.secuencial.randomCifras.d2;
-    const d3 = state.secuencial.randomCifras.d3;
+    const rc = state.secuencial.randomCifras || {};
+    const firstDigit = (rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(baseD1);
+    const d2 = (rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(baseD2);
+    const d3 = (rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(baseD3);
+    const lastDigit = (rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(baseD4);
     const numEspecial = `${firstDigit}${d2}${d3}${lastDigit}`;
 
     // Bloque 1: Primeros 4 números favoritos con 1000 TODOS
@@ -10227,11 +10743,13 @@
       if (num.length !== 4) return;
       const es4C = num === realNum;
       const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
-      if (!es4C && !es3C) return;
+      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
+      if (!es4C && !es3C && !es2C) return;
 
       const sigNorm = normSignoAcierto(signo);
       const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
-      const clave = `${tabId}|${modo}|${bloque}|${num}|${es4C ? '4' : '3'}|${esSigno ? 'S' : ''}`;
+      const tipoCode = es4C ? '4' : (es3C ? '3' : '2');
+      const clave = `${tabId}|${modo}|${bloque}|${num}|${tipoCode}|${esSigno ? 'S' : ''}`;
       if (vistos.has(clave)) return;
       vistos.add(clave);
 
@@ -10241,6 +10759,7 @@
         signo: signo || '',
         es4C,
         es3C,
+        es2C,
         esSigno,
         predictor,
         bloque,
@@ -10397,8 +10916,8 @@
     }
 
     hits.sort((a, b) => {
-      const pa = (a.es4C ? 10 : 5) + (a.esSigno ? 2 : 0);
-      const pb = (b.es4C ? 10 : 5) + (b.esSigno ? 2 : 0);
+      const pa = (a.es4C ? 20 : (a.es3C ? 10 : 4)) + (a.esSigno ? 2 : 0);
+      const pb = (b.es4C ? 20 : (b.es3C ? 10 : 4)) + (b.esSigno ? 2 : 0);
       if (pb !== pa) return pb - pa;
       return (a.rank || 99) - (b.rank || 99);
     });
@@ -10429,10 +10948,11 @@
       if (num.length !== 4) return;
       const es4C = num === realNum;
       const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
-      if (!es4C && !es3C) return;
+      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
+      if (!es4C && !es3C && !es2C) return;
       const sigNorm = normSignoAcierto(signo);
       const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
-      out.push({ loteria, numero: num, signo: signo || '', es4C, es3C, esSigno, predictor, bloque, tabId: 'adaptativo', modo, rank });
+      out.push({ loteria, numero: num, signo: signo || '', es4C, es3C, es2C, esSigno, predictor, bloque, tabId: 'adaptativo', modo, rank });
     };
     try {
       const adpN = window.AstroAdaptive.compute(arr, { targetIdx: 1, loteria, otra, horizonte: 7 });
@@ -10468,32 +10988,48 @@
 
     let total4C = 0;
     let total3C = 0;
+    let total2C = 0;
     gruposConAciertos.forEach(g => {
       g.hits.forEach(h => {
         if (h.es4C) total4C++;
         else if (h.es3C) total3C++;
+        else if (h.es2C) total2C++;
       });
     });
 
     panel.classList.toggle('has-pleno4c', total4C > 0);
+    panel.classList.toggle('only-2c', total4C === 0 && total3C === 0 && total2C > 0);
     const tituloBanner = total4C > 0
       ? '🏆 ¡PLENO DE 4 CIFRAS ACERTADO EN EL ÚLTIMO RESULTADO!'
-      : '🎯 ¡Acierto de 3 Cifras Directas en el Último Resultado!';
+      : (total3C > 0
+        ? '🎯 ¡Acierto de 3 Cifras Directas en el Último Resultado!'
+        : '✨ ¡Acierto de 2 Últimas Cifras (2C) en el Último Resultado!');
+    const iconoBanner = total4C > 0 ? '🏆' : (total3C > 0 ? '🎯' : '✨');
+
+    const resumenPartes = [];
+    if (total4C > 0) resumenPartes.push(`<strong style="color:var(--accent-amber);">${total4C} pleno(s) 4C</strong>`);
+    if (total3C > 0) resumenPartes.push(`<strong style="color:var(--accent-emerald);">${total3C} acierto(s) 3C directas</strong>`);
+    if (total2C > 0) resumenPartes.push(`<strong style="color:var(--accent-cyan);">${total2C} acierto(s) 2C finales</strong>`);
 
     const gruposHtml = gruposConAciertos.map(g => {
       const chipsHtml = g.hits.map(h => {
         const numFormatted = h.es4C
           ? `<span class="hit-match">${h.numero}</span>`
-          : `<span>${h.numero[0]}</span><span class="hit-match">${h.numero.slice(1, 4)}</span>`;
+          : (h.es3C
+            ? `<span>${h.numero[0]}</span><span class="hit-match">${h.numero.slice(1, 4)}</span>`
+            : `<span>${h.numero.slice(0, 2)}</span><span class="hit-match">${h.numero.slice(2, 4)}</span>`);
         const tipoBadge = h.es4C
           ? '<span class="badge badge-warning" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🏆 4C EXACTAS</span>'
-          : '<span class="badge badge-success" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🎯 3C DIRECTAS</span>';
+          : (h.es3C
+            ? '<span class="badge badge-success" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🎯 3C DIRECTAS</span>'
+            : '<span class="badge badge-info" style="font-size:0.66rem;padding:0.12rem 0.42rem;">✨ 2C FINALES</span>');
         const sigBadge = h.esSigno
           ? `<span class="badge badge-primary" style="font-size:0.64rem;padding:0.12rem 0.4rem;">+ ${h.signo} ✓</span>`
           : '';
+        const chipCls = h.es4C ? 'is-4c' : (h.es2C ? 'is-2c' : '');
         const canJump = ['mixto', 'secuencial', 'polinomico', 'adaptativo', 'pronosticos'].includes(h.tabId);
         return `
-          <div class="predictor-hit-chip ${h.es4C ? 'is-4c' : ''}">
+          <div class="predictor-hit-chip ${chipCls}">
             <span class="predictor-hit-num">${numFormatted}</span>
             ${tipoBadge}
             ${sigBadge}
@@ -10522,14 +11058,12 @@
     panel.innerHTML = `
       <div class="predictor-hits-header">
         <div class="predictor-hits-title-wrap">
-          <span style="font-size:1.55rem;">${total4C > 0 ? '🏆' : '🎯'}</span>
+          <span style="font-size:1.55rem;">${iconoBanner}</span>
           <div>
             <div style="font-size:0.98rem;font-weight:800;color:var(--text-main);">${tituloBanner}</div>
             <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.1rem;">
               Verificación causal sin fuga de datos (calculado antes de conocer el resultado actual):
-              ${total4C > 0 ? `<strong style="color:var(--accent-amber);">${total4C} pleno(s) 4C</strong>` : ''}
-              ${total4C > 0 && total3C > 0 ? ' · ' : ''}
-              ${total3C > 0 ? `<strong style="color:var(--accent-emerald);">${total3C} acierto(s) 3C directas</strong>` : ''}
+              ${resumenPartes.join(' · ')}
             </div>
           </div>
         </div>
@@ -10580,8 +11114,14 @@
         } else if (tab === 'mixto') {
           state.mixto.targetIdx = 1;
         } else if (tab === 'pronosticos') {
+          state.pronosticos.targetIdx = 1;
           state.pronosticos.modo = modo;
           setModoUi('pronosticos', modo);
+          delete state.calculos.pronosticos;
+          delete state.calculos.pronosticosJEV;
+          delete state.calculos.pronosticosJEVPrimeras;
+          delete state.calculos.pronosticosJEVSignos;
+          delete state.calculos.combinacionesTop5;
         }
         state.calculos.secuencial = null;
         state.calculos.polinomico = null;
@@ -10635,8 +11175,8 @@
       });
       if (added) {
         grupoObj.hits.sort((a, b) => {
-          const pa = (a.es4C ? 10 : 5) + (a.esSigno ? 2 : 0);
-          const pb = (b.es4C ? 10 : 5) + (b.esSigno ? 2 : 0);
+          const pa = (a.es4C ? 20 : (a.es3C ? 10 : 4)) + (a.esSigno ? 2 : 0);
+          const pb = (b.es4C ? 20 : (b.es3C ? 10 : 4)) + (b.esSigno ? 2 : 0);
           return pb !== pa ? pb - pa : (a.rank || 99) - (b.rank || 99);
         });
       }

@@ -201,9 +201,15 @@ def api_quant(
     loteria: str = Query(default="luna", pattern="^(luna|sol|combinados)$"),
     window: int = Query(default=300, ge=50, le=1000),
     modo: str = Query(default="numeros", pattern="^(numeros|base10)$"),
+    target_idx: int = Query(default=0, ge=0, le=99),
     user: AuthenticatedUser = Depends(require_active_user),
 ):
-    resultado = ejecutar_analisis_cuantitativo(loteria=loteria, eval_window=window, modo=modo)
+    resultado = ejecutar_analisis_cuantitativo(
+        loteria=loteria,
+        eval_window=window,
+        modo=modo,
+        target_idx=target_idx,
+    )
     raw = json.dumps(resultado, default=_json_default, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return Response(content=raw, media_type="application/json; charset=utf-8")
 

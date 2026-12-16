@@ -973,6 +973,7 @@ def ejecutar_analisis_cuantitativo(
     loteria: str = 'luna',
     eval_window: int = 300,
     modo: str = 'numeros',
+    target_idx: int = 0,
 ) -> Dict[str, Any]:
     """Ejecuta el pipeline cuantitativo completo con caché por firma del dataset en Supabase."""
     lot = loteria.lower() if loteria else 'luna'
@@ -980,15 +981,25 @@ def ejecutar_analisis_cuantitativo(
         lot = 'luna'
     modo_clean = 'base10' if (modo or '').lower() == 'base10' else 'numeros'
     eval_win = max(50, min(1000, int(eval_window)))
+    t_idx_req = max(0, min(99, int(target_idx or 0)))
 
     data, firma = _cargar_dataset_memoria()
-    cache_key = (firma, lot, eval_win, modo_clean)
+    cache_key = (firma, lot, eval_win, modo_clean, t_idx_req)
     if cache_key in _QUANT_CACHE:
         return _QUANT_CACHE[cache_key]
 
-    crono = _construir_lista_cronologica(data, lot)
-    if len(crono) < 62:
+    crono_all = _construir_lista_cronologica(data, lot)
+    if len(crono_all) < 62:
         return {'ok': False, 'error': 'Datos insuficientes para análisis cuantitativo (mínimo 62 sorteos).'}
+
+    max_t = max(0, len(crono_all) - 62)
+    t_idx = min(t_idx_req, max_t)
+    real_next = None
+    if t_idx > 0:
+        real_next = crono_all[-t_idx]
+        crono = crono_all[:-t_idx]
+    else:
+        crono = crono_all
 
     if modo_clean == 'base10':
         # Serie de distancias Base 10 (salto modular hacia adelante respecto al sorteo anterior)
@@ -1060,6 +1071,8 @@ def ejecutar_analisis_cuantitativo(
         'ok': True,
         'loteria': lot,
         'modo': modo_clean,
+        'target_idx': t_idx,
+        'real_next': real_next,
         'total_sorteos': n,
         'ultimo_sorteo': crono[-1],
         'edge': {

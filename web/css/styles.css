@@ -3991,10 +3991,21 @@ th.sortable-th.active-sort .sort-icon {
   box-shadow: 0 14px 34px -10px rgba(245, 158, 11, 0.35);
 }
 
+.predictor-hits-banner.only-2c {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16) 0%, rgba(99, 102, 241, 0.12) 55%, rgba(15, 23, 42, 0.92) 100%);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 12px 30px -10px rgba(56, 189, 248, 0.25);
+}
+
 [data-theme="light"] .predictor-hits-banner {
   background: linear-gradient(135deg, rgba(209, 250, 229, 0.92) 0%, rgba(254, 243, 199, 0.72) 55%, #ffffff 100%);
   border-color: rgba(5, 150, 105, 0.48);
   box-shadow: 0 10px 26px -10px rgba(5, 150, 105, 0.22);
+}
+
+[data-theme="light"] .predictor-hits-banner.only-2c {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.94) 0%, rgba(224, 231, 255, 0.78) 55%, #ffffff 100%);
+  border-color: rgba(2, 132, 199, 0.45);
 }
 
 .predictor-hits-header {
@@ -4076,6 +4087,11 @@ th.sortable-th.active-sort .sort-icon {
   background: rgba(120, 53, 15, 0.34);
 }
 
+.predictor-hit-chip.is-2c {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 116, 144, 0.18);
+}
+
 [data-theme="light"] .predictor-hit-chip {
   background: #ffffff;
   border-color: rgba(5, 150, 105, 0.45);
@@ -4084,6 +4100,11 @@ th.sortable-th.active-sort .sort-icon {
 [data-theme="light"] .predictor-hit-chip.is-4c {
   background: rgba(254, 243, 199, 0.9);
   border-color: #d97706;
+}
+
+[data-theme="light"] .predictor-hit-chip.is-2c {
+  background: rgba(224, 242, 254, 0.85);
+  border-color: rgba(2, 132, 199, 0.48);
 }
 
 .predictor-hit-num {
@@ -4104,12 +4125,152 @@ th.sortable-th.active-sort .sort-icon {
   color: #fbbf24;
 }
 
+.predictor-hit-chip.is-2c .predictor-hit-num .hit-match {
+  color: #38bdf8;
+}
+
 [data-theme="light"] .predictor-hit-num .hit-match {
   color: #059669;
 }
 
 [data-theme="light"] .predictor-hit-chip.is-4c .predictor-hit-num .hit-match {
   color: #b45309;
+}
+
+[data-theme="light"] .predictor-hit-chip.is-2c .predictor-hit-num .hit-match {
+  color: #0284c7;
+}
+
+/* Selector de dígitos C1-C4 para re-sorteo de Comodín */
+.comodin-digits-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  font-size: 0.74rem;
+}
+
+[data-theme="light"] .comodin-digits-picker {
+  background: rgba(248, 250, 252, 0.95);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.comodin-picker-label {
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-right: 0.1rem;
+  white-space: nowrap;
+}
+
+.comodin-digit-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.14rem 0.38rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.74rem;
+  color: var(--text-main);
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid transparent;
+  user-select: none;
+  transition: all 0.14s ease;
+}
+
+.comodin-digit-chk:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.comodin-digit-chk:has(input:checked) {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fbbf24;
+}
+
+[data-theme="light"] .comodin-digit-chk:has(input:checked) {
+  background: rgba(254, 243, 199, 0.95);
+  border-color: #d97706;
+  color: #b45309;
+}
+
+.comodin-digit-chk input {
+  accent-color: #f59e0b;
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Panel Histórico 4C/3C del Resultado Actual en Mis Jugadas */
+.jug-hist-check-panel {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(99, 102, 241, 0.06) 55%, var(--bg-card) 100%);
+}
+
+.jug-hist-lot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.9rem;
+}
+
+.jug-hist-lot-card {
+  background: rgba(15, 23, 42, 0.46);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+[data-theme="light"] .jug-hist-lot-card {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.jug-hist-chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.jug-hist-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.73rem;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: var(--text-main);
+}
+
+.jug-hist-date-pill.is-4c {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(120, 53, 15, 0.28);
+}
+
+.jug-hist-date-pill.is-3c {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(6, 78, 59, 0.24);
+}
+
+[data-theme="light"] .jug-hist-date-pill {
+  background: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+[data-theme="light"] .jug-hist-date-pill.is-4c {
+  background: rgba(254, 243, 199, 0.92);
+  border-color: #d97706;
+}
+
+[data-theme="light"] .jug-hist-date-pill.is-3c {
+  background: rgba(209, 250, 229, 0.88);
+  border-color: #059669;
 }
 
 .predictor-hit-go {

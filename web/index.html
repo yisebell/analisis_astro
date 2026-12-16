@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261207">
+  <link rel="stylesheet" href="css/styles.css?v=20261216">
   <script>
     (function() {
       try {
@@ -1226,14 +1226,36 @@
              ================================================================ -->
         <div id="tab-pronosticos" class="tab-pane">
 
-          <!-- Barra superior de Recálculo y Modo (Números / Distancias Base 10) -->
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;padding:1rem 1.25rem;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-md);">
-            <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y MODO (EN VIVO / SIMULACIÓN) -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
               <div class="segmented-control" data-pred-modo-group="pronosticos">
                 <button type="button" class="segmented-btn active" data-pred-modo="pronosticos" data-modo-val="numeros">🔢 Números</button>
                 <button type="button" class="segmented-btn" data-pred-modo="pronosticos" data-modo-val="base10">📐 Distancias Base 10</button>
               </div>
-              <button id="btnRecalcularPronosticos" class="btn-action btn-sync" style="font-size:0.9rem;padding:0.52rem 1.2rem;">
+              <span class="predictor-kbd-hint" title="Atajos de teclado: - sorteo anterior, + sorteo siguiente hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+            </div>
+            <div class="predictor-floating-right">
+              <span class="predictor-selector-label">Punto de análisis:</span>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="pronosticos" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoPronosticos" class="time-select" style="min-width:215px;font-size:0.8rem;padding:0.4rem 0.6rem;">
+                  <!-- Opciones inyectadas dinámicamente -->
+                </select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="pronosticos" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoPronosticos" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra de Recálculo y Timestamp -->
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;padding:0.75rem 1.1rem;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-md);">
+            <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+              <button id="btnRecalcularPronosticos" class="btn-action btn-sync" style="font-size:0.86rem;padding:0.46rem 1.05rem;">
                 <span class="spin">🔄</span>
                 <span>Recalcular Pronósticos</span>
               </button>
@@ -1246,6 +1268,7 @@
             </div>
           </div>
           <div id="pronosticosBase10Banner" class="pred-base10-banner" style="display:none;"></div>
+          <div id="panelBacktestPronosticos" style="display:none;margin-bottom:1.15rem;background:rgba(99, 102, 241, 0.08);border:1px solid rgba(99, 102, 241, 0.35);border-radius:var(--radius-md);padding:0.9rem 1.05rem;"></div>
 
           <!-- ============================================================
                SECCIÓN 1: SUPER COMBINACIONES TOP 5 (4 Cifras + Signo)
@@ -1755,13 +1778,20 @@
               </div>
 
               <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                <button id="btnGenerarRandomCifras" class="btn-action" title="Generar nuevas cifras aleatorias 2 y 3 para el número comodín">
-                  <span>🎲 Re-sortear C2 y C3</span>
+                <div class="comodin-digits-picker" title="Marca los dígitos (C1 a C4) que deseas re-sortear aleatoriamente en el comodín">
+                  <span class="comodin-picker-label">Dígitos:</span>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-pos="d1"> C1</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-pos="d2" checked> C2</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-pos="d3" checked> C3</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-pos="d4"> C4</label>
+                </div>
+                <button id="btnGenerarRandomCifras" class="btn-action" title="Re-sortear aleatoriamente los dígitos seleccionados para el número comodín">
+                  <span id="txtBtnResorteoComodin">🎲 Re-sortear C2, C3</span>
                 </button>
-                <button type="button" class="btn-action primary" data-send-block="secuencial_comodin" title="Enviar las 4 jugadas del comodín (Re-sorteo C2 y C3: TODOS, LEO, ESCORPION y signo común) a Mis Jugadas">
+                <button type="button" class="btn-action primary" data-send-block="secuencial_comodin" title="Enviar las 4 jugadas del comodín (TODOS, LEO, ESCORPION y signo común) a Mis Jugadas">
                   <span>🎫 Enviar Comodín (4)</span>
                 </button>
-                <button type="button" class="btn-action" data-photo-block="secuencial_comodin" title="Descargar foto PNG HD del bloque Comodín C2-C3">
+                <button type="button" class="btn-action" data-photo-block="secuencial_comodin" title="Descargar foto PNG HD del bloque Comodín">
                   <span>📸 Foto Comodín</span>
                 </button>
                 <button id="btnTogglePreviewFichero" class="btn-action" title="Ver formato exacto del fichero antes de descargar">
@@ -2336,6 +2366,32 @@
              ================================================================ -->
         <div id="tab-quant" class="tab-pane">
 
+          <!-- BARRA FLOTANTE SUPERIOR: SELECTOR DE SORTEOS Y MODO (EN VIVO / SIMULACIÓN) -->
+          <div class="predictor-floating-bar">
+            <div class="predictor-floating-left">
+              <div class="segmented-control" data-pred-modo-group="quant">
+                <button type="button" class="segmented-btn active" data-pred-modo="quant" data-modo-val="numeros">🔢 Números</button>
+                <button type="button" class="segmented-btn" data-pred-modo="quant" data-modo-val="base10">📐 Distancias Base 10</button>
+              </div>
+              <span class="predictor-kbd-hint" title="Atajos de teclado: - sorteo anterior, + sorteo siguiente hasta el actual, L Luna, S Sol, C Combinado">
+                <kbd>-</kbd>/<kbd>+</kbd> sorteo · <kbd>L</kbd><kbd>S</kbd><kbd>C</kbd>
+              </span>
+            </div>
+            <div class="predictor-floating-right">
+              <span class="predictor-selector-label">Punto de análisis:</span>
+              <div class="draw-stepper-group">
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="quant" data-step-dir="prev" title="Sorteo anterior (Tecla -)">−</button>
+                <select id="selectSorteoQuant" class="time-select" style="min-width:215px;font-size:0.8rem;padding:0.4rem 0.6rem;">
+                  <!-- Opciones inyectadas dinámicamente -->
+                </select>
+                <button type="button" class="btn-action draw-step-btn" data-step-draw="quant" data-step-dir="next" title="Avanzar al siguiente sorteo hacia el actual (Tecla +)">+</button>
+              </div>
+              <button id="btnResetSorteoQuant" class="btn-action" title="Volver al último sorteo en vivo">
+                <span>🔴 En Vivo</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Barra de Controles del Laboratorio Cuantitativo -->
           <div class="card-panel">
             <div class="panel-header" style="flex-wrap:wrap;gap:1rem;">
@@ -2349,10 +2405,6 @@
                 </div>
               </div>
               <div class="panel-actions" style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
-                <div class="segmented-control" data-pred-modo-group="quant">
-                  <button type="button" class="segmented-btn active" data-pred-modo="quant" data-modo-val="numeros">🔢 Números</button>
-                  <button type="button" class="segmented-btn" data-pred-modo="quant" data-modo-val="base10">📐 Distancias Base 10</button>
-                </div>
                 <label for="selectQuantWindow" style="font-size:0.78rem;color:var(--text-muted);">Backtest Walk-Forward:</label>
                 <select id="selectQuantWindow" class="time-select">
                   <option value="100">Últimos 100 sorteos</option>
@@ -2376,6 +2428,9 @@
                 <div class="edge-desc">Ejecutando pruebas de hipótesis, validación walk-forward y optimización de cartera.</div>
               </div>
             </div>
+
+            <!-- Panel de Verificación Backtesting cuando targetIdx > 0 -->
+            <div id="panelBacktestQuant" style="display:none;margin-top:0.9rem;background:rgba(99, 102, 241, 0.08);border:1px solid rgba(99, 102, 241, 0.35);border-radius:var(--radius-md);padding:0.9rem 1.05rem;"></div>
           </div>
 
           <!-- SECCIÓN 1A: BLOQUE ÉLITE DE 4 NÚMEROS (FUSIÓN CONVERGENCIA ENTRÓPICA × LAB CUANTITATIVO) -->
@@ -2682,6 +2737,9 @@
              TAB 11: MIS JUGADAS (REGISTROS DEL USUARIO + ACIERTOS + TXT)
              ================================================================ -->
         <div id="tab-jugadas" class="tab-pane">
+
+          <!-- ANTECEDENTES HISTÓRICOS 4C / 3C DEL RESULTADO ACTUAL -->
+          <div id="panelHistoricoResultadosActuales" class="card-panel jug-hist-check-panel" style="display:none;margin-bottom:1.25rem;"></div>
 
           <!-- CREADOR PERSONAL: TU NÚMERO + PREDICTOR = 4 POSIBILIDADES -->
           <div class="card-panel custom-pred-panel" style="margin-bottom:1.25rem;">
@@ -3324,7 +3382,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261213"></script>
+  <script src="js/app.js?v=20261216"></script>
 </body>
 </html>
 
