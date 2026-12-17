@@ -30,12 +30,14 @@ from core.data_exporter import construir_dataset_memoria
 from core.db import (
     actualizar_fecha_jugadas_lote,
     actualizar_jugada_usuario,
+    actualizar_sorteo,
     actualizar_valor_jugadas_lote,
     copiar_jugadas_usuario,
     crear_jugada_usuario,
     crear_jugadas_lote,
     eliminar_jugada_usuario,
     eliminar_jugadas_lote,
+    eliminar_sorteo,
     get_status,
     get_supabase_publishable_key,
     get_supabase_url,
@@ -139,6 +141,12 @@ class JugadasDeletePayload(BaseModel):
 
 class JugadasLoteCreatePayload(BaseModel):
     jugadas: List[JugadaCreatePayload] = Field(..., min_length=1, max_length=100)
+
+
+class SorteoUpdatePayload(BaseModel):
+    numero: str = Field(..., pattern=r"^\d{4}$")
+    signo: str = Field(..., min_length=3, max_length=20)
+    nueva_fecha: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 # =============================================================================
@@ -451,6 +459,57 @@ def api_actualizar(
         "resultado": res_sc,
         "metadata": payload.get("metadata"),
     }
+
+
+@app.put("/api/admin/sorteos/{loteria}/{fecha}")
+@limiter.limit("30/minute")
+def api_admin_actualizar_sorteo(
+    request: Request,
+    loteria: str,
+    fecha: str,
+    payload: SorteoUpdatePayload,
+    admin: AuthenticatedUser = Depends(require_admin_user),
+):
+    try:
+        actualizado = actualizar_sorteo(
+            loteria=loteria,
+            fecha=fecha,
+            numero=payload.numero,
+            signo=payload.signo,
+            nueva_fecha=payload.nueva_fecha,
+        )
+        dataset, _, _ = construir_dataset_memoria(forzar=True)
+        return {
+            "ok": True,
+            "sorteo": actualizado,
+            "metadata": dataset.get("metadata"),
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/api/admin/sorteos/{loteria}/{fecha}")
+@limiter.limit("30/minute")
+def api_admin_eliminar_sorteo(
+    request: Request,
+    loteria: str,
+    fecha: str,
+    admin: AuthenticatedUser = Depends(require_admin_user),
+):
+    try:
+        eliminados = eliminar_sorteo(loteria=loteria, fecha=fecha)
+        dataset, _, _ = construir_dataset_memoria(forzar=True)
+        return {
+            "ok": True,
+            "eliminados": eliminados,
+            "metadata": dataset.get("metadata"),
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.post("/api/cron/sync")

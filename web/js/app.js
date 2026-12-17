@@ -681,7 +681,8 @@
       'modalCopiarJugadas',
       'modalCambiarValorLote',
       'modalCambiarFechaLote',
-      'modalAvisoPost10PM'
+      'modalAvisoPost10PM',
+      'modalEditarSorteoAdmin'
     ];
     for (let i = 0; i < overlays.length; i++) {
       const el = document.getElementById(overlays[i]);
@@ -1857,6 +1858,184 @@
 
     // Modal Guardar Jugada & Pestaña Mis Jugadas
     setupJugadasEvents();
+    setupAdminSorteosEvents();
+  }
+
+  function esUsuarioAdmin() {
+    return Boolean(window.AstroAuth && typeof window.AstroAuth.isAdmin === 'function' && window.AstroAuth.isAdmin());
+  }
+
+  let adminSorteoEditing = null;
+
+  function abrirModalEditarSorteoAdmin(info) {
+    if (!esUsuarioAdmin() || !info || !info.loteria || !info.fecha) return;
+    const backdrop = document.getElementById('modalEditarSorteoAdmin');
+    if (!backdrop) return;
+
+    const lotBadge = document.getElementById('modalSorteoAdminLoteriaBadge');
+    const fecEl = document.getElementById('modalSorteoAdminFecha');
+    const numEl = document.getElementById('modalSorteoAdminNumero');
+    const sigEl = document.getElementById('modalSorteoAdminSigno');
+    const titEl = document.getElementById('modalSorteoAdminTitle');
+
+    adminSorteoEditing = {
+      loteria: info.loteria === 'sol' ? 'sol' : 'luna',
+      fechaOriginal: info.fecha
+    };
+
+    const lotTxt = adminSorteoEditing.loteria === 'sol' ? '☀️ Astro Sol' : '🌙 Astro Luna';
+    if (titEl) titEl.textContent = `🛠️ Editar ${lotTxt} (${info.fecha})`;
+    if (lotBadge) lotBadge.textContent = lotTxt;
+    if (fecEl) fecEl.value = info.fecha;
+    if (numEl) numEl.value = String(info.numero || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+    if (sigEl) {
+      const sigNorm = normalizarSignoParaCombo(info.signo || '');
+      sigEl.value = (sigNorm && sigNorm !== 'TODOS') ? sigNorm : 'Aries';
+    }
+
+    backdrop.style.display = 'flex';
+    if (numEl) setTimeout(() => { numEl.focus(); numEl.select(); }, 30);
+  }
+
+  function cerrarModalEditarSorteoAdmin() {
+    const backdrop = document.getElementById('modalEditarSorteoAdmin');
+    if (backdrop) backdrop.style.display = 'none';
+    adminSorteoEditing = null;
+  }
+
+  async function guardarEdicionSorteoAdmin(e) {
+    e.preventDefault();
+    if (!esUsuarioAdmin() || !adminSorteoEditing) return;
+
+    const fecEl = document.getElementById('modalSorteoAdminFecha');
+    const numEl = document.getElementById('modalSorteoAdminNumero');
+    const sigEl = document.getElementById('modalSorteoAdminSigno');
+    const btn = document.getElementById('btnConfirmarSorteoAdmin');
+
+    const numero = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
+    if (numero.length !== 4) {
+      mostrarToast('El número debe tener exactamente 4 dígitos.', 'error');
+      return;
+    }
+    const nuevaFecha = (fecEl && fecEl.value) || adminSorteoEditing.fechaOriginal;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha)) {
+      mostrarToast('La fecha del sorteo no es válida.', 'error');
+      return;
+    }
+    const signo = (sigEl && sigEl.value) || '';
+    if (!signo) {
+      mostrarToast('Selecciona un signo zodiacal válido.', 'error');
+      return;
+    }
+
+    const { loteria, fechaOriginal } = adminSorteoEditing;
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    try {
+      const res = await apiFetch(
+        `/api/admin/sorteos/${encodeURIComponent(loteria)}/${encodeURIComponent(fechaOriginal)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            numero,
+            signo,
+            nueva_fecha: nuevaFecha !== fechaOriginal ? nuevaFecha : null
+          })
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.detail || data.error || 'No se pudo actualizar el resultado');
+      }
+      cerrarModalEditarSorteoAdmin();
+      state.quant.cacheKey = null;
+      state.quant.data = null;
+      state.quant.fusion4 = null;
+      const lotTxt = loteria === 'sol' ? 'Astro Sol' : 'Astro Luna';
+      mostrarToast(`Resultado corregido: ${lotTxt} ${nuevaFecha} → #${numero} (${signo})`, 'success');
+      await cargarDatos({ forzarPanelAciertos: true });
+    } catch (err) {
+      mostrarToast(`Error corrigiendo resultado: ${err.message}`, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '💾 Guardar Corrección'; }
+    }
+  }
+
+  async function eliminarSorteoAdmin(info) {
+    if (!esUsuarioAdmin() || !info || !info.loteria || !info.fecha) return;
+    const lot = info.loteria === 'sol' ? 'sol' : 'luna';
+    const lotTxt = lot === 'sol' ? 'Astro Sol' : 'Astro Luna';
+    const ok = window.confirm(
+      `¿Eliminar definitivamente el resultado de ${lotTxt} del ${info.fecha} (#${info.numero} ${info.signo || ''}) de la base de datos?\n\nEsta acción recalculará todas las métricas y predictores.`
+    );
+    if (!ok) return;
+
+    try {
+      const res = await apiFetch(
+        `/api/admin/sorteos/${encodeURIComponent(lot)}/${encodeURIComponent(info.fecha)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.detail || data.error || 'No se pudo eliminar el resultado');
+      }
+      state.quant.cacheKey = null;
+      state.quant.data = null;
+      state.quant.fusion4 = null;
+      mostrarToast(`Resultado eliminado: ${lotTxt} ${info.fecha} (#${info.numero})`, 'success');
+      await cargarDatos({ forzarPanelAciertos: true });
+    } catch (err) {
+      mostrarToast(`Error eliminando resultado: ${err.message}`, 'error');
+    }
+  }
+
+  function setupAdminSorteosEvents() {
+    const backdrop = document.getElementById('modalEditarSorteoAdmin');
+    const btnCerrar = document.getElementById('btnCerrarModalSorteoAdmin');
+    const btnCancelar = document.getElementById('btnCancelarModalSorteoAdmin');
+    const form = document.getElementById('formEditarSorteoAdmin');
+    if (btnCerrar) btnCerrar.addEventListener('click', cerrarModalEditarSorteoAdmin);
+    if (btnCancelar) btnCancelar.addEventListener('click', cerrarModalEditarSorteoAdmin);
+    if (backdrop) {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) cerrarModalEditarSorteoAdmin();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && backdrop && backdrop.style.display !== 'none') {
+        cerrarModalEditarSorteoAdmin();
+      }
+    });
+    if (form) form.addEventListener('submit', guardarEdicionSorteoAdmin);
+
+    document.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-admin-edit-sorteo]');
+      if (editBtn) {
+        if (!esUsuarioAdmin()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        abrirModalEditarSorteoAdmin({
+          loteria: editBtn.getAttribute('data-sorteo-lot'),
+          fecha: editBtn.getAttribute('data-sorteo-fecha'),
+          numero: editBtn.getAttribute('data-sorteo-num'),
+          signo: editBtn.getAttribute('data-sorteo-signo')
+        });
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-admin-del-sorteo]');
+      if (delBtn) {
+        if (!esUsuarioAdmin()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        eliminarSorteoAdmin({
+          loteria: delBtn.getAttribute('data-sorteo-lot'),
+          fecha: delBtn.getAttribute('data-sorteo-fecha'),
+          numero: delBtn.getAttribute('data-sorteo-num'),
+          signo: delBtn.getAttribute('data-sorteo-signo')
+        });
+      }
+    });
   }
 
   // ============================================================================
@@ -2417,18 +2596,35 @@
         countEl.textContent = `Mostrando ${items.length.toLocaleString()} de ${sorteos.length.toLocaleString()}`;
       }
 
-      tbodyUltimos.innerHTML = items.map((s, idx) => `
+      const isAdmin = esUsuarioAdmin();
+      const thAdminUlt = document.getElementById('thUltimosAdminAccion');
+      if (thAdminUlt) thAdminUlt.style.display = isAdmin ? '' : 'none';
+
+      tbodyUltimos.innerHTML = items.map((s, idx) => {
+        const lotItem = (s.l === 'sol' || s.l === 'luna') ? s.l : (state.loteria === 'sol' ? 'sol' : 'luna');
+        const sigSafe = String(s.s || '').replace(/"/g, '&quot;');
+        const adminCell = isAdmin
+          ? `<td style="text-align:center;white-space:nowrap;">
+              <div style="display:inline-flex;gap:0.25rem;align-items:center;">
+                <button type="button" class="btn-action" data-admin-edit-sorteo="1" data-sorteo-lot="${lotItem}" data-sorteo-fecha="${s.f}" data-sorteo-num="${s.n}" data-sorteo-signo="${sigSafe}" style="padding:0.18rem 0.45rem;font-size:0.74rem;color:var(--accent-cyan);" title="Editar este resultado (Admin)">✏️</button>
+                <button type="button" class="btn-action" data-admin-del-sorteo="1" data-sorteo-lot="${lotItem}" data-sorteo-fecha="${s.f}" data-sorteo-num="${s.n}" data-sorteo-signo="${sigSafe}" style="padding:0.18rem 0.45rem;font-size:0.74rem;color:var(--accent-rose);" title="Eliminar este resultado (Admin)">🗑️</button>
+              </div>
+            </td>`
+          : '';
+        return `
         <tr>
           <td><span class="col-mono">${s.f}</span></td>
-          <td><span class="badge ${s.l === 'luna' ? 'badge-info' : 'badge-warning'}">${s.l.toUpperCase()}</span></td>
+          <td><span class="badge ${lotItem === 'luna' ? 'badge-info' : 'badge-warning'}">${lotItem.toUpperCase()}</span></td>
           <td><span class="number-pill">${s.n}</span></td>
           <td><span class="sign-badge" style="padding:0.2rem 0.5rem;font-size:0.75rem;">${renderSignoWithIcon(s.s, 14)}</span></td>
           <td class="col-mono">${s.d[0]} | ${s.d[1]} | ${s.d[2]} | ${s.d[3]}</td>
           <td class="col-mono">${s.c.join('-')}</td>
           <td class="col-mono">${s.dist.join('-')}</td>
           <td class="col-mono">${s.db10}</td>
+          ${adminCell}
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
   }
 
@@ -3302,6 +3498,7 @@
         filtradosBase.push({
           idx: i + 1,
           fecha: s.f,
+          loteria: (s.l === 'sol' || s.l === 'luna') ? s.l : (state.loteria === 'sol' ? 'sol' : 'luna'),
           numero: s.n,
           db10: s.db10 || (Array.isArray(s.c) ? s.c.join('') : '0000'),
           signo: s.s || ''
@@ -3347,10 +3544,24 @@
         : '0 registros';
     }
 
+    const isAdminHist = esUsuarioAdmin();
+    const thAdminHist = document.getElementById('thResHistAdminAccion');
+    if (thAdminHist) thAdminHist.style.display = isAdminHist ? '' : 'none';
+
     if (slice.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:1.25rem;color:var(--text-muted);">No hay sorteos que coincidan con el filtro seleccionado.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${isAdminHist ? 6 : 5}" style="text-align:center;padding:1.25rem;color:var(--text-muted);">No hay sorteos que coincidan con el filtro seleccionado.</td></tr>`;
     } else {
-      tbody.innerHTML = slice.map(r => `
+      tbody.innerHTML = slice.map(r => {
+        const sigSafe = String(r.signo || '').replace(/"/g, '&quot;');
+        const adminCell = isAdminHist
+          ? `<td style="text-align:center;white-space:nowrap;">
+              <div style="display:inline-flex;gap:0.25rem;align-items:center;">
+                <button type="button" class="btn-action" data-admin-edit-sorteo="1" data-sorteo-lot="${r.loteria}" data-sorteo-fecha="${r.fecha}" data-sorteo-num="${r.numero}" data-sorteo-signo="${sigSafe}" style="padding:0.18rem 0.45rem;font-size:0.74rem;color:var(--accent-cyan);" title="Editar este resultado (Admin)">✏️</button>
+                <button type="button" class="btn-action" data-admin-del-sorteo="1" data-sorteo-lot="${r.loteria}" data-sorteo-fecha="${r.fecha}" data-sorteo-num="${r.numero}" data-sorteo-signo="${sigSafe}" style="padding:0.18rem 0.45rem;font-size:0.74rem;color:var(--accent-rose);" title="Eliminar este resultado (Admin)">🗑️</button>
+              </div>
+            </td>`
+          : '';
+        return `
         <tr>
           <td class="col-mono" style="color:var(--text-muted);">${r.idx}</td>
           <td class="col-mono">${r.fecha}</td>
@@ -3359,8 +3570,10 @@
             <button type="button" class="badge badge-warning" data-goto-b10="${r.db10}" style="cursor:pointer;border:1px solid rgba(245,158,11,0.4);font-family:var(--font-mono);" title="Buscar vecinos Base 10 de ${r.db10}">${r.db10}</button>
           </td>
           <td>${renderSignoWithIcon(r.signo, 14)}</td>
+          ${adminCell}
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     // Controles de paginación

@@ -70,6 +70,8 @@ def test_protected_endpoints_reject_unauthenticated():
         ("POST", "/api/jugadas/eliminar_lote"),
         ("GET", "/api/exportar_excel"),
         ("POST", "/api/actualizar"),
+        ("PUT", "/api/admin/sorteos/luna/2026-12-16"),
+        ("DELETE", "/api/admin/sorteos/luna/2026-12-16"),
     ]:
         res = client.request(method, path)
         assert res.status_code == 401, f"{method} {path} debería devolver 401 y devolvió {res.status_code}"
@@ -1030,6 +1032,144 @@ def test_jugadas_bulk_update_fecha(monkeypatch):
         json={"ids": ["j-today-1"], "fecha_destino": "13-12-2026"},
     )
     assert r_bad.status_code == 422
+
+
+def test_admin_sorteos_edit_and_delete(monkeypatch):
+    import core.db as db_mod
+
+    sorteos_rows = [
+        {"id": 101, "loteria": "luna", "fecha": "2026-12-16", "numero": "6212", "signo": "Leo"},
+        {"id": 102, "loteria": "sol", "fecha": "2026-12-16", "numero": "6212", "signo": "Leo"},
+    ]
+
+    class FakeResp:
+        def __init__(self, data):
+            self.data = data
+
+    class SorteosTableQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._filters = {}
+            self._upd = None
+
+        def select(self, *_args, **_kwargs):
+            self._mode = "select"
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._upd = dict(payload)
+            return self
+
+        def delete(self):
+            self._mode = "delete"
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, _n):
+            return self
+
+        def execute(self):
+            def matches(row):
+                return all(str(row.get(k)) == str(v) for k, v in self._filters.items())
+
+            if self._mode == "select":
+                return FakeResp([dict(r) for r in sorteos_rows if matches(r)])
+            if self._mode == "update":
+                updated = []
+                for r in sorteos_rows:
+                    if matches(r):
+                        r.update(self._upd)
+                        updated.append(dict(r))
+                return FakeResp(updated)
+            if self._mode == "delete":
+                kept = []
+                deleted = []
+                for r in sorteos_rows:
+                    if matches(r):
+                        deleted.append(dict(r))
+                    else:
+                        kept.append(r)
+                sorteos_rows[:] = kept
+                return FakeResp(deleted)
+            return FakeResp([])
+
+    class SorteosClient:
+        def table(self, name):
+            assert name == "sorteos"
+            return SorteosTableQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: SorteosClient())
+    rebuilt = {"count": 0}
+
+    def fake_rebuild(forzar=False):
+        if forzar:
+            rebuilt["count"] += 1
+        return ({"metadata": {"total_luna": 1, "total_sol": 1}}, b"{}", "sig")
+
+    monkeypatch.setattr(main_mod, "construir_dataset_memoria", fake_rebuild)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    # 1. Usuario lector (no admin) recibe 403 en PUT y DELETE
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    r_v_put = client.put(
+        "/api/admin/sorteos/luna/2026-12-16",
+        headers=headers,
+        json={"numero": "9931", "signo": "Piscis"},
+    )
+    assert r_v_put.status_code == 403
+    r_v_del = client.delete("/api/admin/sorteos/luna/2026-12-16", headers=headers)
+    assert r_v_del.status_code == 403
+
+    # 2. Administrador corrige Astro Luna 2026-12-16 de 6212 a 9931
+    _mock_auth(monkeypatch, role="admin", active=True)
+    r_edit = client.put(
+        "/api/admin/sorteos/luna/2026-12-16",
+        headers=headers,
+        json={"numero": "9931", "signo": "Piscis"},
+    )
+    assert r_edit.status_code == 200
+    body_edit = r_edit.json()
+    assert body_edit["ok"] is True
+    assert body_edit["sorteo"] == {
+        "loteria": "luna",
+        "fecha": "2026-12-16",
+        "numero": "9931",
+        "signo": "Piscis",
+    }
+    assert sorteos_rows[0]["numero"] == "9931"
+    assert sorteos_rows[0]["signo"] == "Piscis"
+    assert rebuilt["count"] == 1
+
+    # 3. Signo inválido -> 422, sorteo inexistente -> 404
+    r_bad_sig = client.put(
+        "/api/admin/sorteos/luna/2026-12-16",
+        headers=headers,
+        json={"numero": "9931", "signo": "TODOS"},
+    )
+    assert r_bad_sig.status_code == 422
+
+    r_missing = client.put(
+        "/api/admin/sorteos/luna/2099-01-01",
+        headers=headers,
+        json={"numero": "1234", "signo": "Aries"},
+    )
+    assert r_missing.status_code == 404
+
+    # 4. Administrador elimina un resultado
+    r_del = client.delete("/api/admin/sorteos/luna/2026-12-16", headers=headers)
+    assert r_del.status_code == 200
+    assert r_del.json()["ok"] is True
+    assert r_del.json()["eliminados"] == 1
+    assert len(sorteos_rows) == 1
+    assert rebuilt["count"] == 2
+
+    # 5. Eliminar de nuevo devuelve 404
+    r_del_again = client.delete("/api/admin/sorteos/luna/2026-12-16", headers=headers)
+    assert r_del_again.status_code == 404
 
 
 

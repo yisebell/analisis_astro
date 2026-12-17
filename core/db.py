@@ -240,6 +240,129 @@ def insertar_sorteos(tipo: str, items: List[Dict[str, str]], batch_size: int = 5
     return {"insertados": len(a_insertar), "nuevos": a_insertar}
 
 
+def _normalizar_signo_sorteo_estricto(signo: Optional[str]) -> str:
+    """Valida y normaliza que el signo pertenezca a los 12 signos zodiacales canónicos."""
+    if not signo or not str(signo).strip():
+        raise ValueError("Debes indicar un signo zodiacal válido.")
+    limpio = unicodedata.normalize('NFD', str(signo).strip())
+    sin_tildes = ''.join(ch for ch in limpio if unicodedata.category(ch) != 'Mn')
+    clave = sin_tildes.lower().strip()
+    if clave not in SIGNOS_CANONICOS:
+        raise ValueError(f"Signo zodiacal inválido: {signo}")
+    return SIGNOS_CANONICOS[clave]
+
+
+def actualizar_sorteo(
+    loteria: str,
+    fecha: str,
+    numero: str,
+    signo: str,
+    nueva_fecha: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Actualiza un resultado oficial en public.sorteos (uso exclusivo administrador).
+    Permite corregir número, signo y opcionalmente la fecha del sorteo.
+    """
+    lot = str(loteria or "").strip().lower()
+    if lot not in DB_CONFIG:
+        raise ValueError(f"Lotería inválida: {loteria}")
+
+    fecha_orig = str(fecha or "").strip()
+    try:
+        datetime.date.fromisoformat(fecha_orig)
+    except ValueError as exc:
+        raise ValueError("La fecha original debe tener formato YYYY-MM-DD válido.") from exc
+
+    fecha_final = fecha_orig
+    if nueva_fecha is not None and str(nueva_fecha).strip():
+        fecha_final = str(nueva_fecha).strip()
+        try:
+            datetime.date.fromisoformat(fecha_final)
+        except ValueError as exc:
+            raise ValueError("La nueva fecha debe tener formato YYYY-MM-DD válido.") from exc
+
+    num = str(numero or "").strip()
+    if len(num) != 4 or not num.isdigit():
+        raise ValueError("El número debe tener exactamente 4 dígitos.")
+
+    sig = _normalizar_signo_sorteo_estricto(signo)
+
+    client = get_client()
+    resp_actual = (
+        client.table("sorteos")
+        .select("id,loteria,fecha,numero,signo")
+        .eq("loteria", lot)
+        .eq("fecha", fecha_orig)
+        .limit(1)
+        .execute()
+    )
+    if not resp_actual.data:
+        raise LookupError(f"No se encontró el sorteo de {lot} para la fecha {fecha_orig}.")
+
+    if fecha_final != fecha_orig:
+        resp_conflicto = (
+            client.table("sorteos")
+            .select("id")
+            .eq("loteria", lot)
+            .eq("fecha", fecha_final)
+            .limit(1)
+            .execute()
+        )
+        if resp_conflicto.data:
+            raise ValueError(
+                f"Ya existe un resultado registrado de {DB_CONFIG[lot]['display_name']} para la fecha {fecha_final}."
+            )
+
+    (
+        client.table("sorteos")
+        .update({
+            "fecha": fecha_final,
+            "numero": num,
+            "signo": sig,
+        })
+        .eq("loteria", lot)
+        .eq("fecha", fecha_orig)
+        .execute()
+    )
+    invalidar_cache()
+    return {
+        "loteria": lot,
+        "fecha": fecha_final,
+        "numero": num,
+        "signo": sig,
+    }
+
+
+def eliminar_sorteo(loteria: str, fecha: str) -> int:
+    """
+    Elimina un resultado oficial en public.sorteos (uso exclusivo administrador).
+    """
+    lot = str(loteria or "").strip().lower()
+    if lot not in DB_CONFIG:
+        raise ValueError(f"Lotería inválida: {loteria}")
+
+    fecha_orig = str(fecha or "").strip()
+    try:
+        datetime.date.fromisoformat(fecha_orig)
+    except ValueError as exc:
+        raise ValueError("La fecha debe tener formato YYYY-MM-DD válido.") from exc
+
+    client = get_client()
+    resp = (
+        client.table("sorteos")
+        .delete()
+        .eq("loteria", lot)
+        .eq("fecha", fecha_orig)
+        .execute()
+    )
+    eliminados = len(resp.data or [])
+    if eliminados == 0:
+        raise LookupError(f"No se encontró el sorteo de {lot} para la fecha {fecha_orig}.")
+
+    invalidar_cache()
+    return eliminados
+
+
 def get_status() -> Dict[str, Any]:
     """Retorna el estado de conexión a Supabase y métricas de Luna y Sol."""
     try:

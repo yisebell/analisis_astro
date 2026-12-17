@@ -346,6 +346,7 @@
                     <th>Calc Diferencias</th>
                     <th>Distancias (0-5)</th>
                     <th>Dist Base 10</th>
+                    <th id="thUltimosAdminAccion" style="display:none;text-align:center;">Admin</th>
                   </tr>
                 </thead>
                 <tbody id="tbodyUltimos10">
@@ -961,6 +962,7 @@
                     <th class="sortable" data-res-hsort="numero">Número</th>
                     <th class="sortable" data-res-hsort="db10">Distancia Base 10</th>
                     <th class="sortable" data-res-hsort="signo">Signo</th>
+                    <th id="thResHistAdminAccion" style="display:none;text-align:center;">Admin</th>
                   </tr>
                 </thead>
                 <tbody id="tbodyResHist"></tbody>
@@ -3367,6 +3369,62 @@
     </div>
   </div>
 
+  <!-- Modal exclusiva de administrador para corregir un resultado oficial -->
+  <div id="modalEditarSorteoAdmin" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalSorteoAdminTitle">
+    <div class="astro-modal-card" style="max-width:460px;border-color:rgba(245,158,11,0.5);">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalSorteoAdminTitle" style="font-size:1.08rem;font-weight:800;">🛠️ Editar Resultado Oficial (Admin)</h3>
+          <p id="modalSorteoAdminSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Corrige un sorteo erróneo directamente en Supabase y recalcula todos los predictores.
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalSorteoAdmin" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formEditarSorteoAdmin" class="astro-modal-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.45rem 0.65rem;border-radius:var(--radius-sm);background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);font-size:0.78rem;">
+          <span style="color:var(--text-muted);">Lotería del registro:</span>
+          <strong id="modalSorteoAdminLoteriaBadge" style="color:var(--text-main);">🌙 Astro Luna</strong>
+        </div>
+
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalSorteoAdminFecha" class="astro-field-label">Fecha del sorteo</label>
+            <input type="date" id="modalSorteoAdminFecha" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;font-family:var(--font-mono);" required>
+          </div>
+          <div>
+            <label for="modalSorteoAdminNumero" class="astro-field-label">Número (4 cifras)</label>
+            <input type="text" id="modalSorteoAdminNumero" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:1.05rem;font-family:var(--font-mono);font-weight:800;letter-spacing:0.14em;text-align:center;" placeholder="9931" required>
+          </div>
+        </div>
+
+        <div>
+          <label for="modalSorteoAdminSigno" class="astro-field-label">Signo zodiacal</label>
+          <select id="modalSorteoAdminSigno" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+            <option value="Aries">♈ Aries</option>
+            <option value="Tauro">♉ Tauro</option>
+            <option value="Geminis">♊ Géminis</option>
+            <option value="Cancer">♋ Cáncer</option>
+            <option value="Leo">♌ Leo</option>
+            <option value="Virgo">♍ Virgo</option>
+            <option value="Libra">♎ Libra</option>
+            <option value="Escorpion">♏ Escorpión</option>
+            <option value="Sagitario">♐ Sagitario</option>
+            <option value="Capricornio">♑ Capricornio</option>
+            <option value="Acuario">♒ Acuario</option>
+            <option value="Piscis">♓ Piscis</option>
+          </select>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalSorteoAdmin" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarSorteoAdmin" class="btn-action primary">💾 Guardar Corrección</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Menú rápido flotante al hacer clic en cualquier número -->
   <div id="numberActionPopover" class="number-popover" style="display:none;" role="menu"></div>
 
@@ -3382,7 +3440,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261216b"></script>
+  <script src="js/app.js?v=20261217"></script>
 </body>
 </html>
 
