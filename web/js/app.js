@@ -7625,11 +7625,99 @@
     const sigEl = document.getElementById('modalJugadaSigno');
     const valEl = document.getElementById('modalJugadaValor');
     const prevEl = document.getElementById('modalJugadaPreviewTxt');
+    const btnGuardar = document.getElementById('btnConfirmarGuardarJugada');
     if (!prevEl) return;
     const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '').padEnd(4, '0').slice(0, 4);
-    const val = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
-    const sig = signoParaTxt(sigEl ? sigEl.value : 'TODOS');
-    prevEl.innerHTML = `Línea TXT: <strong>${num} ${val} ${sig}</strong>`;
+
+    if (state.jugadas.editingId) {
+      const val = parseInt((valEl && valEl.value) || '1000', 10) || 1000;
+      const sig = signoParaTxt(sigEl ? sigEl.value : 'TODOS');
+      prevEl.innerHTML = `Línea TXT: <strong>${num} ${val} ${sig}</strong>`;
+      return;
+    }
+
+    const lista = Array.isArray(state.jugadas.modalSignosSeleccionados) && state.jugadas.modalSignosSeleccionados.length
+      ? state.jugadas.modalSignosSeleccionados
+      : [{ signo: normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS'), valor: parseInt((valEl && valEl.value) || '1000', 10) || 1000 }];
+
+    if (lista.length === 1) {
+      const item = lista[0];
+      const val = parseInt(item.valor, 10) || 1000;
+      prevEl.innerHTML = `Línea TXT: <strong>${num} ${val} ${signoParaTxt(item.signo)}</strong>`;
+      if (btnGuardar && !btnGuardar.disabled) btnGuardar.textContent = '💾 Guardar Jugada';
+      return;
+    }
+
+    const total = lista.reduce((acc, it) => acc + (parseInt(it.valor, 10) || 0), 0);
+    const lineasHtml = lista.map(it => {
+      const val = parseInt(it.valor, 10) || 0;
+      return `<div><strong>${num} ${val} ${signoParaTxt(it.signo)}</strong></div>`;
+    }).join('');
+    prevEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem;font-size:0.74rem;">
+        <span>Líneas TXT (${lista.length} jugadas):</span>
+        <strong style="color:var(--accent-cyan);">Total: $${total.toLocaleString('es-CO')}</strong>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0.12rem;max-height:92px;overflow-y:auto;">${lineasHtml}</div>
+    `;
+    if (btnGuardar && !btnGuardar.disabled) {
+      btnGuardar.textContent = `💾 Guardar ${lista.length} Jugadas ($${total.toLocaleString('es-CO')})`;
+    }
+  }
+
+  function renderMultiSignoModal() {
+    const picker = document.getElementById('modalJugadaSignosPicker');
+    const rowsEl = document.getElementById('modalJugadaSignosRows');
+    const countEl = document.getElementById('modalJugadaMultiCount');
+    if (!Array.isArray(state.jugadas.modalSignosSeleccionados) || !state.jugadas.modalSignosSeleccionados.length) {
+      state.jugadas.modalSignosSeleccionados = [{ signo: 'TODOS', valor: state.jugadas.modalValorPorDefecto || 1000 }];
+    }
+    const lista = state.jugadas.modalSignosSeleccionados;
+    const activosSet = new Set(lista.map(it => it.signo));
+
+    if (picker) {
+      picker.querySelectorAll('[data-multi-signo]').forEach(btn => {
+        const s = btn.getAttribute('data-multi-signo');
+        btn.classList.toggle('active', activosSet.has(s));
+      });
+    }
+
+    const total = lista.reduce((acc, it) => acc + (parseInt(it.valor, 10) || 0), 0);
+    if (countEl) {
+      countEl.textContent = `${lista.length} signo${lista.length === 1 ? '' : 's'} · $${total.toLocaleString('es-CO')}`;
+    }
+
+    if (rowsEl) {
+      const presets = [500, 1000, 1500, 2000, 5000];
+      rowsEl.innerHTML = lista.map(it => {
+        const valNum = parseInt(it.valor, 10) || 1000;
+        const labelHtml = it.signo === 'TODOS'
+          ? '<span>🌐 TODOS</span>'
+          : renderSignoWithIcon(it.signo, 13);
+        const presetBtns = presets.map(p => {
+          const shortLbl = p >= 1000 ? `$${(p / 1000).toString().replace('.', ',')}k` : `$${p}`;
+          return `<button type="button" class="btn-action jug-val-chip ${valNum === p ? 'active' : ''}" data-row-signo="${it.signo}" data-row-preset="${p}" title="$${p.toLocaleString('es-CO')}">${shortLbl}</button>`;
+        }).join('');
+        return `
+          <div class="multi-signo-row" data-signo-row="${it.signo}">
+            <span class="multi-signo-row-label">${labelHtml}</span>
+            <input type="number" class="time-select multi-signo-row-val" data-row-val-input="${it.signo}" value="${valNum}" min="100" max="10000000" step="100" aria-label="Valor para ${it.signo}">
+            <div class="multi-signo-row-presets">${presetBtns}</div>
+            <button type="button" class="multi-signo-row-rm" data-row-remove="${it.signo}" title="Quitar ${it.signo}" ${lista.length <= 1 ? 'disabled' : ''}>&times;</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    actualizarPreviewLineaModal();
+  }
+
+  function sincronizarChipsValorInput(inputId) {
+    const inp = document.getElementById(inputId);
+    const val = inp ? String(inp.value || '').trim() : '';
+    document.querySelectorAll(`[data-target-val="${inputId}"]`).forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-preset-val') === val);
+    });
   }
 
   function esJugadaEditable(jugada) {
@@ -8225,17 +8313,27 @@
       : fechaHoyLocalISO();
 
     const signoDef = opts.signo ? normalizarSignoParaCombo(opts.signo) : 'TODOS';
+    const valorDef = parseInt(opts.valor || (valEl && valEl.value) || state.jugadas.modalValorPorDefecto || '1000', 10) || 1000;
+    state.jugadas.modalValorPorDefecto = valorDef;
+    state.jugadas.modalSignosSeleccionados = [{ signo: signoDef, valor: valorDef }];
+
+    const wrapSigUnico = document.getElementById('wrapModalJugadaSignoUnico');
+    const wrapValUnico = document.getElementById('wrapModalJugadaValorUnico');
+    const wrapMulti = document.getElementById('wrapModalJugadaMultiSigno');
+    if (wrapSigUnico) wrapSigUnico.style.display = 'none';
+    if (wrapValUnico) wrapValUnico.style.display = 'none';
+    if (wrapMulti) wrapMulti.style.display = 'block';
+    if (sigEl) { sigEl.value = signoDef; sigEl.required = false; }
+    if (valEl) { valEl.value = String(valorDef); valEl.required = false; }
 
     if (numEl) numEl.value = num;
     if (lotEl) { lotEl.value = lotDef; lotEl.disabled = false; }
     if (fecEl) { fecEl.value = fechaDef; fecEl.disabled = false; }
-    if (sigEl) sigEl.value = signoDef;
-    if (valEl && (!valEl.value || parseInt(valEl.value, 10) < 100)) valEl.value = '1000';
     if (titEl) titEl.textContent = num ? `Guardar Número #${num}` : 'Registrar Nueva Jugada';
-    if (subEl) subEl.textContent = `Origen: ${origen}`;
+    if (subEl) subEl.textContent = `Origen: ${origen} · Puedes elegir uno o varios signos con su valor`;
     if (btnGuardar) btnGuardar.textContent = '💾 Guardar Jugada';
 
-    actualizarPreviewLineaModal();
+    renderMultiSignoModal();
     actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', true);
     backdrop.style.display = 'flex';
     if (numEl && !num) {
@@ -8269,11 +8367,18 @@
 
     const lotLabel = jugada.loteria === 'sol' ? '☀️ Astro Sol' : '🌙 Astro Luna';
 
+    const wrapSigUnico = document.getElementById('wrapModalJugadaSignoUnico');
+    const wrapValUnico = document.getElementById('wrapModalJugadaValorUnico');
+    const wrapMulti = document.getElementById('wrapModalJugadaMultiSigno');
+    if (wrapSigUnico) wrapSigUnico.style.display = '';
+    if (wrapValUnico) wrapValUnico.style.display = '';
+    if (wrapMulti) wrapMulti.style.display = 'none';
+
     if (numEl) numEl.value = String(jugada.numero || '').padStart(4, '0').slice(0, 4);
     if (lotEl) { lotEl.value = jugada.loteria === 'sol' ? 'sol' : 'luna'; lotEl.disabled = true; }
     if (fecEl) { fecEl.value = jugada.fecha_sorteo || fechaHoyLocalISO(); fecEl.disabled = true; }
-    if (sigEl) sigEl.value = normalizarSignoParaCombo(jugada.signo || 'TODOS');
-    if (valEl) valEl.value = String(parseInt(jugada.valor || 1000, 10) || 1000);
+    if (sigEl) { sigEl.value = normalizarSignoParaCombo(jugada.signo || 'TODOS'); sigEl.required = true; }
+    if (valEl) { valEl.value = String(parseInt(jugada.valor || 1000, 10) || 1000); valEl.required = true; }
     if (titEl) titEl.textContent = `✏️ Editar Jugada #${jugada.numero}`;
     if (subEl) subEl.textContent = `${lotLabel} · ${jugada.fecha_sorteo} · Edita número, valor o signo`;
     if (btnGuardar) btnGuardar.textContent = '💾 Guardar Cambios';
@@ -8315,26 +8420,17 @@
     }
     const loteria = (lotEl && lotEl.value === 'sol') ? 'sol' : 'luna';
     let fecha_sorteo = (fecEl && fecEl.value) || fechaHoyLocalISO();
-    const signo = normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS');
-    const valor = parseInt((valEl && valEl.value) || '1000', 10);
-    if (isNaN(valor) || valor < 100) {
-      mostrarToast('El valor debe ser al menos $100.', 'error');
-      return;
-    }
 
-    if (!editingId && requiereAvisoPost10PM(fecha_sorteo)) {
-      const decision = await pedirConfirmacionPost10PM(fecha_sorteo, 1);
-      if (decision === 'cancelar') return;
-      if (decision === 'manana') {
-        fecha_sorteo = sumarDiasISO(fechaHoyLocalISO(), 1);
-        if (fecEl) fecEl.value = fecha_sorteo;
-        actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', true);
+    if (editingId) {
+      const signo = normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS');
+      const valor = parseInt((valEl && valEl.value) || '1000', 10);
+      if (isNaN(valor) || valor < 100) {
+        mostrarToast('El valor debe ser al menos $100.', 'error');
+        return;
       }
-    }
 
-    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
-    try {
-      if (editingId) {
+      if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+      try {
         const res = await apiFetch(`/api/jugadas/${encodeURIComponent(editingId)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -8352,7 +8448,45 @@
         }
         cerrarModalGuardarJugada();
         mostrarToast(`Jugada actualizada: #${numero} · ${signo} · $${valor.toLocaleString()}`, 'success');
-      } else {
+      } catch (err) {
+        mostrarToast(`Error al actualizar jugada: ${err.message}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = state.jugadas.editingId ? '💾 Guardar Cambios' : '💾 Guardar Jugada';
+        }
+      }
+      return;
+    }
+
+    // Modo creación: uno o varios signos, cada uno con su valor correspondiente
+    const seleccion = Array.isArray(state.jugadas.modalSignosSeleccionados) && state.jugadas.modalSignosSeleccionados.length
+      ? state.jugadas.modalSignosSeleccionados
+      : [{ signo: normalizarSignoParaCombo(sigEl ? sigEl.value : 'TODOS'), valor: parseInt((valEl && valEl.value) || '1000', 10) || 1000 }];
+
+    for (let i = 0; i < seleccion.length; i++) {
+      const v = parseInt(seleccion[i].valor, 10);
+      if (isNaN(v) || v < 100) {
+        mostrarToast(`El valor para ${seleccion[i].signo} debe ser al menos $100.`, 'error');
+        return;
+      }
+    }
+
+    if (requiereAvisoPost10PM(fecha_sorteo)) {
+      const decision = await pedirConfirmacionPost10PM(fecha_sorteo, seleccion.length);
+      if (decision === 'cancelar') return;
+      if (decision === 'manana') {
+        fecha_sorteo = sumarDiasISO(fechaHoyLocalISO(), 1);
+        if (fecEl) fecEl.value = fecha_sorteo;
+        actualizarAviso10PMInline('modalJugadaFecha', 'modalJugadaAviso10PM', true);
+      }
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    try {
+      if (seleccion.length === 1) {
+        const signo = normalizarSignoParaCombo(seleccion[0].signo);
+        const valor = parseInt(seleccion[0].valor, 10);
         const res = await apiFetch('/api/jugadas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -8386,13 +8520,35 @@
             : '';
           mostrarToast(`Jugada #${numero} (${signo}, ${loteria === 'luna' ? 'Luna' : 'Sol'} · ${fecha_sorteo}) guardada${extraFiltro}`, 'success');
         }
+      } else {
+        const payload = seleccion.map(it => ({
+          loteria,
+          fecha_sorteo,
+          numero,
+          signo: normalizarSignoParaCombo(it.signo),
+          valor: parseInt(it.valor, 10),
+          origen: state.jugadas.modalOrigen || 'Manual'
+        }));
+        const resLote = await guardarLoteJugadasAPI(payload);
+        cerrarModalGuardarJugada();
+        const notaFiltro = resLote.ocultasPorOtrosFiltros > 0
+          ? ' · (algunas ocultas por otro filtro activo en Mis Jugadas)'
+          : '';
+        if (resLote.jugadas.length === 0 && resLote.omitidas > 0) {
+          mostrarToast(`Todas las combinaciones de #${numero} (${resLote.omitidas}) ya existían para el ${fecha_sorteo} (no se duplicaron).`, 'info');
+        } else if (resLote.omitidas > 0) {
+          mostrarToast(`#${numero}: ${resLote.jugadas.length} jugada(s) guardada(s) (${resLote.omitidas} duplicada(s) omitida(s))${notaFiltro}.`, 'success');
+        } else {
+          const totalGuardado = payload.reduce((acc, p) => acc + p.valor, 0);
+          mostrarToast(`#${numero}: ${resLote.jugadas.length} signos guardados ($${totalGuardado.toLocaleString('es-CO')})${notaFiltro}`, 'success');
+        }
       }
     } catch (err) {
-      mostrarToast(`Error al ${editingId ? 'actualizar' : 'guardar'} jugada: ${err.message}`, 'error');
+      mostrarToast(`Error al guardar jugada: ${err.message}`, 'error');
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = state.jugadas.editingId ? '💾 Guardar Cambios' : '💾 Guardar Jugada';
+        actualizarPreviewLineaModal();
       }
     }
   }
@@ -9431,6 +9587,118 @@
         }
       });
     });
+
+    // Precios predefinidos ($500, $1.000, $1.500, $2.000, $5.000) para modalGuardarLote y modalCopiarJugadas
+    document.querySelectorAll('[data-target-val][data-preset-val]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-target-val');
+        const presetVal = btn.getAttribute('data-preset-val') || '1000';
+        const targetEl = targetId ? document.getElementById(targetId) : null;
+        if (targetEl) {
+          targetEl.value = presetVal;
+          targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+          sincronizarChipsValorInput(targetId);
+        }
+      });
+    });
+
+    ['modalLoteValor', 'modalCopiarValor'].forEach(inpId => {
+      const el = document.getElementById(inpId);
+      if (el) {
+        el.addEventListener('input', () => sincronizarChipsValorInput(inpId));
+        el.addEventListener('change', () => sincronizarChipsValorInput(inpId));
+      }
+    });
+
+    // Selector múltiple de signos en modalGuardarJugada
+    const multiPicker = document.getElementById('modalJugadaSignosPicker');
+    if (multiPicker) {
+      multiPicker.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-multi-signo]');
+        if (!btn) return;
+        const signo = btn.getAttribute('data-multi-signo');
+        if (!signo) return;
+        const lista = Array.isArray(state.jugadas.modalSignosSeleccionados)
+          ? state.jugadas.modalSignosSeleccionados
+          : [];
+        const idx = lista.findIndex(it => it.signo === signo);
+        if (idx >= 0) {
+          if (lista.length <= 1) {
+            mostrarToast('Debe haber al menos un signo seleccionado.', 'info');
+            return;
+          }
+          lista.splice(idx, 1);
+        } else {
+          lista.push({ signo, valor: state.jugadas.modalValorPorDefecto || 1000 });
+        }
+        state.jugadas.modalSignosSeleccionados = lista;
+        renderMultiSignoModal();
+      });
+    }
+
+    // Botones "Aplicar a todos" ($500..$5.000) en modo multi-signo
+    document.querySelectorAll('[data-multi-val-all]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = parseInt(btn.getAttribute('data-multi-val-all') || '1000', 10) || 1000;
+        state.jugadas.modalValorPorDefecto = val;
+        if (Array.isArray(state.jugadas.modalSignosSeleccionados)) {
+          state.jugadas.modalSignosSeleccionados.forEach(it => { it.valor = val; });
+        }
+        renderMultiSignoModal();
+      });
+    });
+
+    // Eventos por fila de signo (cambiar valor individual, preset rápido o quitar)
+    const multiRows = document.getElementById('modalJugadaSignosRows');
+    if (multiRows) {
+      multiRows.addEventListener('click', (e) => {
+        const btnPreset = e.target.closest('[data-row-preset]');
+        if (btnPreset) {
+          const sig = btnPreset.getAttribute('data-row-signo');
+          const val = parseInt(btnPreset.getAttribute('data-row-preset') || '1000', 10) || 1000;
+          const item = (state.jugadas.modalSignosSeleccionados || []).find(it => it.signo === sig);
+          if (item) {
+            item.valor = val;
+            state.jugadas.modalValorPorDefecto = val;
+            renderMultiSignoModal();
+          }
+          return;
+        }
+        const btnRm = e.target.closest('[data-row-remove]');
+        if (btnRm) {
+          const sig = btnRm.getAttribute('data-row-remove');
+          const lista = state.jugadas.modalSignosSeleccionados || [];
+          if (lista.length <= 1) return;
+          state.jugadas.modalSignosSeleccionados = lista.filter(it => it.signo !== sig);
+          renderMultiSignoModal();
+        }
+      });
+
+      const onRowValChange = (e) => {
+        const inp = e.target.closest('[data-row-val-input]');
+        if (!inp) return;
+        const sig = inp.getAttribute('data-row-val-input');
+        const val = parseInt(inp.value || '0', 10) || 0;
+        const item = (state.jugadas.modalSignosSeleccionados || []).find(it => it.signo === sig);
+        if (item) {
+          item.valor = val;
+          if (val >= 100) state.jugadas.modalValorPorDefecto = val;
+          const row = inp.closest('.multi-signo-row');
+          if (row) {
+            row.querySelectorAll('[data-row-preset]').forEach(b => {
+              b.classList.toggle('active', parseInt(b.getAttribute('data-row-preset'), 10) === val);
+            });
+          }
+          const countEl = document.getElementById('modalJugadaMultiCount');
+          const lista = state.jugadas.modalSignosSeleccionados || [];
+          const total = lista.reduce((acc, it) => acc + (parseInt(it.valor, 10) || 0), 0);
+          if (countEl) countEl.textContent = `${lista.length} signo${lista.length === 1 ? '' : 's'} · $${total.toLocaleString('es-CO')}`;
+          actualizarPreviewLineaModal();
+        }
+      };
+      multiRows.addEventListener('input', onRowValChange);
+      multiRows.addEventListener('change', onRowValChange);
+    }
 
     const btnVerVec = document.getElementById('btnModalVerVecinos');
     if (btnVerVec) {
@@ -10576,6 +10844,7 @@
     if (fecEl) fecEl.value = lote.fechaBase || fechaHoyLocalISO();
     if (sigEl) sigEl.value = lote.signoDefecto || 'TODOS';
     if (valEl) valEl.value = String(lote.valorDefecto || 1000);
+    sincronizarChipsValorInput('modalLoteValor');
     if (notaFec) notaFec.style.display = lote.usarFechasPropias ? 'block' : 'none';
     if (chkFec) chkFec.checked = !!lote.usarFechasPropias;
 

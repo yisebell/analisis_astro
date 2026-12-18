@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261218b">
+  <link rel="stylesheet" href="css/styles.css?v=20261218e">
   <script>
     (function() {
       try {
@@ -3144,7 +3144,7 @@
             <label for="modalJugadaFecha" class="astro-field-label">Fecha del sorteo</label>
             <input type="date" id="modalJugadaFecha" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
           </div>
-          <div>
+          <div id="wrapModalJugadaSignoUnico">
             <label for="modalJugadaSigno" class="astro-field-label">Signo</label>
             <select id="modalJugadaSigno" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
               <option value="TODOS">TODOS</option>
@@ -3166,8 +3166,44 @@
 
         <div id="modalJugadaAviso10PM" style="display:none;font-size:0.76rem;color:#fbbf24;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;"></div>
 
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+        <!-- Selector múltiple de signos y valor individual (modo creación) -->
+        <div id="wrapModalJugadaMultiSigno" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Signos (selecciona uno o varios)</span>
+            <span id="modalJugadaMultiCount" class="badge badge-info" style="font-size:0.68rem;">1 signo</span>
+          </div>
+          <div id="modalJugadaSignosPicker" class="multi-signo-picker">
+            <button type="button" class="multi-signo-chip" data-multi-signo="TODOS">TODOS</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Aries">♈ Aries</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Tauro">♉ Tauro</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Geminis">♊ Géminis</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Cancer">♋ Cáncer</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Leo">♌ Leo</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Virgo">♍ Virgo</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Libra">♎ Libra</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Escorpion">♏ Escorpión</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Sagitario">♐ Sagitario</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Capricornio">♑ Capricornio</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Acuario">♒ Acuario</button>
+            <button type="button" class="multi-signo-chip" data-multi-signo="Piscis">♓ Piscis</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-top:0.65rem;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Valor por signo (COP)</span>
+            <div style="display:flex;gap:0.25rem;flex-wrap:wrap;align-items:center;">
+              <span style="font-size:0.68rem;color:var(--text-dim);">Aplicar a todos:</span>
+              <button type="button" class="btn-action jug-val-chip" data-multi-val-all="500">$500</button>
+              <button type="button" class="btn-action jug-val-chip" data-multi-val-all="1000">$1.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-multi-val-all="1500">$1.500</button>
+              <button type="button" class="btn-action jug-val-chip" data-multi-val-all="2000">$2.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-multi-val-all="5000">$5.000</button>
+            </div>
+          </div>
+          <div id="modalJugadaSignosRows" class="multi-signo-rows"></div>
+        </div>
+
+        <div id="wrapModalJugadaValorUnico">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;flex-wrap:wrap;gap:0.3rem;">
             <label for="modalJugadaValor" class="astro-field-label" style="margin:0;">Valor de apuesta (COP)</label>
             <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
               <button type="button" class="btn-action jug-val-chip" data-jug-val="500">$500</button>
@@ -3251,7 +3287,16 @@
             </select>
           </div>
           <div>
-            <label for="modalLoteValor" class="astro-field-label">Valor por jugada (COP)</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.3rem;flex-wrap:wrap;margin-bottom:0.3rem;">
+              <label for="modalLoteValor" class="astro-field-label" style="margin:0;">Valor por jugada (COP)</label>
+              <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalLoteValor" data-preset-val="500">$500</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalLoteValor" data-preset-val="1000">$1.000</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalLoteValor" data-preset-val="1500">$1.500</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalLoteValor" data-preset-val="2000">$2.000</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalLoteValor" data-preset-val="5000">$5.000</button>
+              </div>
+            </div>
             <input type="number" id="modalLoteValor" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;font-family:var(--font-mono);" value="1000" min="100" max="10000000" step="100" required>
           </div>
         </div>
@@ -3324,7 +3369,16 @@
             </select>
           </div>
           <div>
-            <label for="modalCopiarValor" class="astro-field-label">Valor (opcional · COP)</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.3rem;flex-wrap:wrap;margin-bottom:0.3rem;">
+              <label for="modalCopiarValor" class="astro-field-label" style="margin:0;">Valor (opcional · COP)</label>
+              <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalCopiarValor" data-preset-val="500">$500</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalCopiarValor" data-preset-val="1000">$1.000</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalCopiarValor" data-preset-val="1500">$1.500</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalCopiarValor" data-preset-val="2000">$2.000</button>
+                <button type="button" class="btn-action jug-val-chip" data-target-val="modalCopiarValor" data-preset-val="5000">$5.000</button>
+              </div>
+            </div>
             <input type="number" id="modalCopiarValor" class="time-select" style="width:100%;padding:0.5rem 0.6rem;font-size:0.86rem;font-family:var(--font-mono);" placeholder="Conservar original" min="100" max="10000000" step="100">
           </div>
         </div>
@@ -3363,11 +3417,12 @@
 
         <div>
           <label class="astro-field-label" style="margin-bottom:0.4rem;">Precios sugeridos (clic rápido)</label>
-          <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:0.45rem;">
+          <div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:0.4rem;">
             <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="500" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$500</button>
             <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="1000" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$1.000</button>
             <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="1500" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$1.500</button>
             <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="2000" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$2.000</button>
+            <button type="button" class="btn-action jug-lote-val-chip" data-lote-val="5000" style="justify-content:center;font-family:var(--font-mono);font-weight:800;">$5.000</button>
           </div>
         </div>
 
@@ -3522,7 +3577,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261218d"></script>
+  <script src="js/app.js?v=20261218e"></script>
 </body>
 </html>
 
