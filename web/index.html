@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261218">
+  <link rel="stylesheet" href="css/styles.css?v=20261218b">
   <script>
     (function() {
       try {
@@ -1874,6 +1874,47 @@
           </div>
 
           <!-- ================================================================
+               MOTOR NEURONAL SECUENCIAL AUTOCALIBRADO — LOS 8 NÚMEROS DE PLATINO
+               (RECORRIDO HISTÓRICO COMPLETO + RETROPROPAGACIÓN ONLINE DE PESOS)
+               ================================================================ -->
+          <div id="panelPlatinoAutocalibrado" class="card-panel platino-panel" style="margin-bottom:1.75rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:1rem;border-bottom:1px solid rgba(16, 185, 129, 0.3);padding-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.45rem;">🧠</span>
+                <div>
+                  <h3 style="font-size:1.25rem;font-weight:800;">Motor Neuronal Autocalibrado — Los 8 Números de Platino</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Recorre <strong>todo el histórico cronológicamente</strong> sorteo a sorteo (estilo modelo de lenguaje con cabezas de atención): mide el error real en cada resultado y reajusta online los pesos de <strong>9 cabezas posicionales</strong>, <strong>5 cabezas de estructura 2C/Terna</strong> y <strong>4 cabezas de signo</strong> para proyectar el siguiente sorteo con calibración fina.
+                  </p>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" id="btnExportSecPlatinoTxt" class="btn-action" title="Descargar Los 8 Números de Platino en formato .txt (2 bloques de 4) y copiar al portapapeles">
+                  ⬇️ .TXT (8)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="secuencial_platino" title="Descargar foto PNG HD de Los 8 Números de Platino">
+                  📸 Foto Platino
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_platino" title="Enviar Los 8 Números de Platino a Mis Jugadas">
+                  🎫 Enviar Platino (8) a Mis Jugadas
+                </button>
+                <span id="badgeSecPlatinoMeta" class="badge badge-success" style="font-size:0.72rem;">Autocalibrado · 8/8</span>
+              </div>
+            </div>
+
+            <!-- Diagnóstico del Recorrido Histórico Completo + Pesos Online Aprendidos -->
+            <div id="platinoDiagnosticoWrap" style="margin-top:0.9rem;"></div>
+
+            <!-- Panel de Backtesting Platino (visible únicamente en simulación) -->
+            <div id="panelBacktestPlatino" style="display:none;margin-top:0.9rem;background:rgba(16, 185, 129, 0.1);border:1px solid rgba(16, 185, 129, 0.4);border-radius:var(--radius-md);padding:0.9rem 1rem;"></div>
+
+            <!-- Grid de las 8 Tarjetas Platino -->
+            <div id="gridPlatinoAutocalibrado" class="convergencia-grid" style="margin-top:1rem;">
+              <!-- Inyectado por JS -->
+            </div>
+          </div>
+
+          <!-- ================================================================
                SECCIÓN ADICIONAL (MODO BASE 10): FUSIÓN SECUENCIAL NORMAL × BASE 10 (8 RESULTADOS)
                ================================================================ -->
           <div id="panelSecuencialFusionB10" class="card-panel" style="display:none;margin-bottom:1.75rem;border-color:rgba(168, 85, 247, 0.55);background:radial-gradient(circle at top left, rgba(168, 85, 247, 0.13) 0%, rgba(56, 189, 248, 0.06) 50%, var(--bg-card) 85%);">
@@ -3474,14 +3515,14 @@
 
   <!-- Cliente oficial Supabase Auth (versión fijada) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="js/auth.js?v=20261206"></script>
-  <script src="js/engine.js?v=20261218"></script>
+  <script src="js/auth.js?v=20261218d"></script>
+  <script src="js/engine.js?v=20261218b"></script>
   <script src="js/polynomial.js?v=20261206"></script>
   <script src="js/adaptive.js?v=20261206"></script>
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261218b"></script>
+  <script src="js/app.js?v=20261218d"></script>
 </body>
 </html>
 

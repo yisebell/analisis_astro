@@ -233,13 +233,17 @@
   document.addEventListener('DOMContentLoaded', init);
 
   async function init() {
-    cacheDom();
-    initTheme();
-    initSidebarCollapse();
-    syncTopHeaderHeight();
-    initCollapsibleFloatingBars();
-    setupFlatSummaryStripEvents();
-    bindEvents();
+    try {
+      cacheDom();
+      initTheme();
+      initSidebarCollapse();
+      syncTopHeaderHeight();
+      initCollapsibleFloatingBars();
+      setupFlatSummaryStripEvents();
+      bindEvents();
+    } catch (err) {
+      console.error('Error durante inicialización de UI:', err);
+    }
     if (window.AstroAuth && typeof window.AstroAuth.ensureAuthenticated === 'function') {
       await window.AstroAuth.ensureAuthenticated();
     }
@@ -749,6 +753,7 @@
       delete state.calculos.secuencial;
       delete state.calculos.top8Convergencia;
       delete state.calculos.diamanteSecuencial;
+      delete state.calculos.platinoSecuencial;
       delete state.calculos.secuencialFusionB10;
     } else if (predKey === 'polinomico') {
       delete state.calculos.polinomico;
@@ -1395,6 +1400,11 @@
       btnExportSecDiamante.addEventListener('click', exportarDiamanteSecuencialTxt);
     }
 
+    const btnExportSecPlatino = document.getElementById('btnExportSecPlatinoTxt');
+    if (btnExportSecPlatino) {
+      btnExportSecPlatino.addEventListener('click', exportarPlatinoSecuencialTxt);
+    }
+
     // Selector universal de modo (Números vs Distancias Base 10) para los 5 predictores
     document.querySelectorAll('[data-pred-modo]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1420,6 +1430,7 @@
           delete state.calculos.secuencial;
           delete state.calculos.top8Convergencia;
           delete state.calculos.diamanteSecuencial;
+          delete state.calculos.platinoSecuencial;
           delete state.calculos.secuencialFusionB10;
         } else if (predKey === 'polinomico') {
           delete state.calculos.polinomico;
@@ -1445,6 +1456,7 @@
         delete state.calculos.secuencial;
         delete state.calculos.top8Convergencia;
         delete state.calculos.diamanteSecuencial;
+        delete state.calculos.platinoSecuencial;
         delete state.calculos.secuencialFusionB10;
         renderTabActual();
       });
@@ -1457,6 +1469,7 @@
         delete state.calculos.secuencial;
         delete state.calculos.top8Convergencia;
         delete state.calculos.diamanteSecuencial;
+        delete state.calculos.platinoSecuencial;
         delete state.calculos.secuencialFusionB10;
         renderTabActual();
         mostrarToast('Regresando al sorteo actual en vivo', 'info');
@@ -2454,6 +2467,13 @@
           serieS,
           tIdx,
           { isBase10Series: modoS === 'base10' }
+        );
+      }
+      if (!state.calculos.platinoSecuencial && typeof AstroEngine.computePlatinoAutocalibrado === 'function') {
+        state.calculos.platinoSecuencial = AstroEngine.computePlatinoAutocalibrado(
+          sorteos,
+          tIdx,
+          { modo: modoS }
         );
       }
       if (modoS === 'base10' && !state.calculos.secuencialFusionB10 && typeof AstroEngine.computeFusionSecuencialNormalYBase10 === 'function') {
@@ -5328,6 +5348,237 @@
       }
     }
 
+    // 5.58 Renderizar Los 8 Números de Platino (Motor Neuronal Secuencial Autocalibrado)
+    const panelPlatino = document.getElementById('panelPlatinoAutocalibrado');
+    const gridPlatino = document.getElementById('gridPlatinoAutocalibrado');
+    const diagPlatino = document.getElementById('platinoDiagnosticoWrap');
+    const panelBtPlatino = document.getElementById('panelBacktestPlatino');
+    const badgePlatinoMeta = document.getElementById('badgeSecPlatinoMeta');
+    const plaData = state.calculos.platinoSecuencial;
+
+    if (panelPlatino && gridPlatino) {
+      if (!plaData || !Array.isArray(plaData.items) || !plaData.items.length) {
+        panelPlatino.style.display = 'none';
+      } else {
+        panelPlatino.style.display = 'block';
+        if (badgePlatinoMeta) {
+          badgePlatinoMeta.textContent = `Entrenado en ${plaData.totalEntrenados.toLocaleString()} sorteos · ${plaData.terminales2CUnicas}/8 únicos`;
+        }
+
+        if (diagPlatino) {
+          const ac = plaData.aciertos;
+          const cal = plaData.calibracion;
+          const ll2CColor = cal.deltaLL2CRec >= 0 ? '#34d399' : 'var(--accent-amber)';
+          const posBarsHtml = (plaData.pesosPos || []).map(w => {
+            const pctWidth = Math.min(100, Math.round((w.pesoPct / 22) * 100));
+            const isLow = w.deltaVsInit < -1.0;
+            const dTxt = `${w.deltaVsInit >= 0 ? '+' : ''}${w.deltaVsInit}%`;
+            return `
+              <div class="platino-weight-row" title="Por posición — D1:${w.porPos[0]}% · D2:${w.porPos[1]}% · D3:${w.porPos[2]}% · D4:${w.porPos[3]}%">
+                <span style="font-weight:700;color:var(--text-main);white-space:nowrap;">${w.nombre}</span>
+                <div class="platino-weight-bar-bg"><div class="platino-weight-bar-fill ${isLow ? 'is-low' : ''}" style="width:${pctWidth}%;"></div></div>
+                <strong class="col-mono" style="text-align:right;color:${isLow ? 'var(--text-muted)' : '#34d399'};">${w.pesoPct}%</strong>
+                <span class="col-mono" style="text-align:right;font-size:0.66rem;color:${w.deltaVsInit >= 0 ? '#34d399' : '#94a3b8'};">${dTxt}</span>
+              </div>
+            `;
+          }).join('');
+
+          const structBarsHtml = (plaData.pesos2C || []).map(w => {
+            const pctWidth = Math.min(100, Math.round((w.pesoPct / 40) * 100));
+            const isLow = w.deltaVsInit < -2.0;
+            const dTxt = `${w.deltaVsInit >= 0 ? '+' : ''}${w.deltaVsInit}%`;
+            return `
+              <div class="platino-weight-row">
+                <span style="font-weight:700;color:var(--text-main);white-space:nowrap;">${w.nombre}</span>
+                <div class="platino-weight-bar-bg"><div class="platino-weight-bar-fill ${isLow ? 'is-low' : ''}" style="width:${pctWidth}%;"></div></div>
+                <strong class="col-mono" style="text-align:right;color:${isLow ? 'var(--text-muted)' : '#38bdf8'};">${w.pesoPct}%</strong>
+                <span class="col-mono" style="text-align:right;font-size:0.66rem;color:${w.deltaVsInit >= 0 ? '#38bdf8' : '#94a3b8'};">${dTxt}</span>
+              </div>
+            `;
+          }).join('');
+
+          diagPlatino.innerHTML = `
+            <div class="platino-kpi-strip">
+              <div class="platino-kpi-box">
+                <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">2C Finales (Últ. ${ac.ventana})</div>
+                <div class="col-mono" style="font-size:1.12rem;font-weight:900;color:#34d399;">${ac.pct2}% <span style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">(${ac.h2})</span></div>
+                <div style="font-size:0.68rem;color:var(--text-dim);">Azar 8 boletos: 8.00%</div>
+              </div>
+              <div class="platino-kpi-box">
+                <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">3C Finales (Últ. ${ac.ventana})</div>
+                <div class="col-mono" style="font-size:1.12rem;font-weight:900;color:#38bdf8;">${ac.pct3}% <span style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">(${ac.h3})</span></div>
+                <div style="font-size:0.68rem;color:var(--text-dim);">Azar 8 boletos: 0.80%</div>
+              </div>
+              <div class="platino-kpi-box">
+                <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">4C Pleno / Casi 4C (3/4)</div>
+                <div class="col-mono" style="font-size:1.12rem;font-weight:900;color:#fbbf24;">${ac.h4} <span style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">· ${ac.pctCasi4C}% a 1 cifra</span></div>
+                <div style="font-size:0.68rem;color:var(--text-dim);">Mejor dig. prom.: ${ac.mejorDigProm}/4</div>
+              </div>
+              <div class="platino-kpi-box">
+                <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Signo Top 4 Online</div>
+                <div class="col-mono" style="font-size:1.12rem;font-weight:900;color:#c084fc;">${ac.sigTop4Pct}%</div>
+                <div style="font-size:0.68rem;color:var(--text-dim);">Azar Top 4: 33.3%</div>
+              </div>
+              <div class="platino-kpi-box">
+                <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Calibración ΔLL 2C</div>
+                <div class="col-mono" style="font-size:1.12rem;font-weight:900;color:${ll2CColor};">${cal.deltaLL2CRec >= 0 ? '+' : ''}${cal.deltaLL2CRec} <span style="font-size:0.7rem;">mnat</span></div>
+                <div style="font-size:0.68rem;color:var(--text-dim);">> 0 supera entropía azar</div>
+              </div>
+            </div>
+
+            <div class="platino-weights-grid">
+              <div class="platino-weights-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;font-weight:800;color:#34d399;margin-bottom:0.35rem;">
+                  <span>🎛️ 9 Cabezas de Atención Posicional (Peso Aprendido)</span>
+                  <span style="font-size:0.68rem;color:var(--text-muted);font-weight:600;">vs 11.1% inicial</span>
+                </div>
+                ${posBarsHtml}
+              </div>
+              <div class="platino-weights-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;font-weight:800;color:#38bdf8;margin-bottom:0.35rem;">
+                  <span>🔗 5 Cabezas de Estructura 2C/Terna (Peso Aprendido)</span>
+                  <span style="font-size:0.68rem;color:var(--text-muted);font-weight:600;">vs 20.0% inicial</span>
+                </div>
+                ${structBarsHtml}
+                <div style="margin-top:0.65rem;padding-top:0.5rem;border-top:1px solid var(--border-subtle);font-size:0.72rem;color:var(--text-muted);line-height:1.4;">
+                  <strong style="color:var(--text-main);">Diagnóstico online:</strong> ${plaData.diagnostico}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const evalsPla = btConvActivo
+          ? plaData.items.map(it => {
+              const proj = proyectarNumSiBase10(it.numero, baseNum, modoS);
+              const numP = proj.numero;
+              let digHits = 0;
+              for (let p = 0; p < 4; p++) if (numP[p] === numRealConv[p]) digHits++;
+              return {
+                rank: it.rank,
+                numero: numP,
+                acierto4C: numP === numRealConv,
+                acierto3C: numP.slice(1, 4) === numRealConv.slice(1, 4),
+                acierto2C: numP.slice(2, 4) === numRealConv.slice(2, 4),
+                digitosAcertados: digHits,
+                aciertoSigno: Boolean(signoRealConvNorm && normSignoBt(it.signo) === signoRealConvNorm)
+              };
+            })
+          : [];
+
+        if (panelBtPlatino) {
+          if (btConvActivo && evalsPla.length) {
+            panelBtPlatino.style.display = 'block';
+            const p4 = evalsPla.filter(e => e.acierto4C);
+            const p3 = evalsPla.filter(e => e.acierto3C);
+            const p2 = evalsPla.filter(e => e.acierto2C);
+            const bestP = evalsPla.reduce((b, c) => c.digitosAcertados > b.digitosAcertados ? c : b, evalsPla[0]);
+            panelBtPlatino.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+                <div>
+                  <div style="font-size:0.75rem;font-weight:700;color:#34d399;text-transform:uppercase;">
+                    🧠 Backtest — Los 8 Números de Platino${esB10 ? ' (Base 10)' : ''}
+                  </div>
+                  <div style="font-size:0.92rem;font-weight:800;margin-top:0.15rem;">
+                    Real: <span class="col-mono" style="color:#38bdf8;">${numRealConv}</span>
+                    ${btConv && btConv.signoReal ? `<span style="margin-left:0.35rem;">${renderSignoWithIcon(btConv.signoReal, 14)}</span>` : ''}
+                  </div>
+                </div>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <span class="badge ${p4.length ? 'badge-success' : 'badge-danger'}">4C: ${p4.length ? `¡PLENO! (#${p4.map(h => h.rank).join(', #')})` : 'No'}</span>
+                  <span class="badge ${p3.length ? 'badge-success' : 'badge-info'}">3C: ${p3.length ? `✓ (#${p3.map(h => h.rank).join(', #')})` : 'No'}</span>
+                  <span class="badge ${p2.length ? 'badge-success' : 'badge-info'}">2C: ${p2.length ? `✓ (#${p2.map(h => h.rank).join(', #')})` : 'No'}</span>
+                  <span class="badge ${bestP.digitosAcertados >= 2 ? 'badge-success' : 'badge-warning'}">Mejor: ${bestP.digitosAcertados}/4 (#${bestP.rank})</span>
+                </div>
+              </div>
+            `;
+          } else {
+            panelBtPlatino.style.display = 'none';
+          }
+        }
+
+        renderFlatSummaryStrip(
+          'gridPlatinoAutocalibrado',
+          plaData.items.map((item, idx) => {
+            const proj = proyectarNumSiBase10(item.numero, baseNum, modoS);
+            const ev = btConvActivo ? evalsPla[idx] : null;
+            return {
+              numero: proj.numero,
+              db10: proj.db10,
+              signo: item.signo || '',
+              origen: esB10 ? `Secuencial Platino Base 10 (#${item.rank})` : `Secuencial Platino (#${item.rank})`,
+              isHit: Boolean(ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C))
+            };
+          }),
+          { label: esB10 ? 'Platino Base 10 (8):' : 'Platino Rápido (8):' }
+        );
+
+        gridPlatino.innerHTML = plaData.items.map((item, idx) => {
+          const proj = proyectarNumSiBase10(item.numero, baseNum, modoS);
+          const ev = btConvActivo ? evalsPla[idx] : null;
+          const esAciertoClave = ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C);
+          const numeroHtml = btConvActivo
+            ? proj.numero.split('').map((ch, p) =>
+                ch === numRealConv[p] ? `<span class="bt-digit-hit">${ch}</span>` : ch
+              ).join('')
+            : proj.numero;
+
+          const btStripHtml = ev ? `
+            <div class="convergencia-bt-strip ${ev.acierto4C ? 'is-pleno' : (ev.acierto3C || ev.acierto2C ? 'is-premio' : '')}">
+              <span class="convergencia-bt-label">
+                ${ev.acierto4C ? '🏆 ¡PLENO 4C!' : (ev.acierto3C ? '🎯 3C Fin' : (ev.acierto2C ? '✨ 2C Fin' : `Real: ${numRealConv}`))}
+              </span>
+              <span class="convergencia-bt-meta">${ev.digitosAcertados}/4 dig.${ev.aciertoSigno ? ' · Signo ✓' : ''}</span>
+            </div>
+          ` : '';
+
+          const origPla = esB10 ? `Secuencial Platino Base 10 (#${item.rank})` : `Secuencial Platino (#${item.rank})`;
+
+          return `
+            <div class="convergencia-card platino-card ${idx === 0 ? 'is-top1' : ''} ${esAciertoClave ? 'is-bt-hit' : ''}">
+              <div class="convergencia-header">
+                <span class="convergencia-rank-badge">#${item.rank} ${esB10 ? 'PLATINO B10' : 'PLATINO'}</span>
+                <span class="sign-badge" style="font-size:0.75rem;padding:0.15rem 0.55rem;font-weight:700;">
+                  ${renderSignoWithIcon(item.signo, 14)}
+                </span>
+              </div>
+
+              <div class="convergencia-number-row">
+                <div>
+                  <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origPla}" title="Clic para guardar #${proj.numero} en Mis Jugadas">${numeroHtml}</div>
+                  ${proj.db10 ? renderDB10Sub(proj.db10, baseNum, proj.numero) : ''}
+                </div>
+                <div class="convergencia-score-tag" style="color:#34d399;" title="Score Neuronal Autocalibrado">${item.score}%</div>
+              </div>
+
+              ${btStripHtml}
+
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.72rem;color:var(--text-muted);gap:0.35rem;">
+                <span>${item.motorDom}</span>
+                <span>Pos: <strong style="color:var(--text-main);">${item.posRelPct}%</strong></span>
+              </div>
+
+              <div class="convergencia-tags-row">
+                <span class="convergencia-pill highlight" title="Probabilidad calibrada del terminal 2C">
+                  2C *${proj.numero.slice(2, 4)}: <strong>${item.prob2CPct}%</strong>
+                </span>
+                <span class="convergencia-pill" title="Lift relativo del terminal frente al azar (100%)">
+                  Lift 2C: <strong>${item.lift2CRel}%</strong>
+                </span>
+                <span class="convergencia-pill" title="Probabilidad online del signo sugerido">
+                  Signo: <strong>${item.signoProbPct}%</strong>
+                </span>
+              </div>
+
+              <div class="convergencia-reason">
+                ${item.fundamentacion}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
     // 5.6 Panel adicional en Modo Base 10: Fusión Secuencial Normal × Base 10 (8 Resultados)
     const panelFusionB10 = document.getElementById('panelSecuencialFusionB10');
     if (panelFusionB10) {
@@ -7316,6 +7567,28 @@
       navigator.clipboard.writeText(contenido).catch(() => {});
     }
     mostrarToast(`Los 8 Números de Diamante descargados (${nombre}) y copiados al portapapeles`, 'success');
+  }
+
+  function exportarPlatinoSecuencialTxt() {
+    const pla = state.calculos && state.calculos.platinoSecuencial;
+    if (!pla || !pla.items || !pla.items.length) {
+      mostrarToast('Primero calcula Los 8 Números de Platino en Predictor Secuencial.', 'info');
+      return;
+    }
+    const mS = state.secuencial.modo || 'numeros';
+    const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n)
+      || (obtenerSorteosFiltrados()[0] && obtenerSorteosFiltrados()[0].n)
+      || '0000';
+    const nums = pla.items.map(it => proyectarNumSiBase10(it.numero, bS, mS).numero);
+    const b1 = nums.slice(0, 4).map(n => `${n} 1000 TODOS`).join('\n');
+    const b2 = nums.slice(4, 8).map(n => `${n} 1000 TODOS`).join('\n');
+    const contenido = `${b1}\n\n${b2}\n`;
+    const suf = mS === 'base10' ? '_b10' : '';
+    const nombre = descargarArchivoTexto(`secuencial_platino8${suf}_${state.loteria}_${fechaHoyLocalISO()}.txt`, contenido);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(contenido).catch(() => {});
+    }
+    mostrarToast(`Los 8 Números de Platino descargados (${nombre}) y copiados al portapapeles`, 'success');
   }
 
   // ============================================================================
@@ -10042,6 +10315,24 @@
         })
       };
     }
+    if (tipoBloque === 'secuencial_platino') {
+      const pla = state.calculos.platinoSecuencial;
+      if (!pla || !pla.items || !pla.items.length) return null;
+      const mS = state.secuencial.modo || 'numeros';
+      const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n) || ultBase;
+      return {
+        titulo: `Predictor Secuencial${mS === 'base10' ? ' Base 10' : ''} — Los 8 Números de Platino (Pesos Online)`,
+        origen: mS === 'base10' ? 'Secuencial Platino Base 10 (Top 8)' : 'Secuencial Platino (Top 8)',
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'TODOS',
+        valorDefecto: 1000,
+        items: pla.items.map(item => {
+          const pr = proyectarNumSiBase10(item.numero, bS, mS);
+          return { numero: pr.numero, signo: item.signo || 'TODOS', fecha: hoy, tag: pr.db10 ? `Δ${pr.db10}` : `#${item.rank}` };
+        })
+      };
+    }
     if (tipoBloque === 'secuencial_fusion_b10') {
       const fus = state.calculos.secuencialFusionB10;
       if (!fus || !fus.items || !fus.items.length) return null;
@@ -10681,6 +10972,49 @@
       };
     }
 
+    if (tipoBloque === 'secuencial_platino') {
+      const pla = state.calculos.platinoSecuencial;
+      if (!pla || !pla.items || !pla.items.length) return null;
+      const mS = state.secuencial.modo || 'numeros';
+      const esB10 = mS === 'base10';
+      const baseSecReal = state.calculos.secuencialBaseSorteo || ult;
+      const bNum = (baseSecReal && baseSecReal.n) || ultBaseNum;
+      const sec = state.calculos.secuencial;
+      const modoTxt = sec && sec.esBacktest && baseSecReal
+        ? `Simulación${esB10 ? ' Base 10' : ''} · Base #${bNum} (${baseSecReal.f})`
+        : (baseSecReal ? `En Vivo${esB10 ? ' Base 10' : ''} · Base #${bNum} ${baseSecReal.s || ''} (${formatearFechaHumana(baseSecReal.f)})` : baseStr);
+      const ac = pla.aciertos;
+      return {
+        titulo: `Predictor Secuencial${esB10 ? ' (Base 10)' : ''} — Los 8 Números de Platino`,
+        subtitulo: esB10
+          ? `Motor Neuronal Autocalibrado Base 10 (${pla.totalEntrenados.toLocaleString()} sorteos) · (#${bNum} + DB10) mod 10`
+          : `Motor Neuronal Autocalibrado Online (${pla.totalEntrenados.toLocaleString()} sorteos · 9+5+4 cabezas de atención)`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: esB10 ? 'Platino Base 10 (8)' : 'Top 8 Platino · Online',
+        baseInfo: modoTxt,
+        kpis: [
+          { label: `2C Últ. ${ac.ventana}`, value: `${ac.pct2}%`, sub: `${ac.h2} aciertos`, color: '#34d399' },
+          { label: `3C Últ. ${ac.ventana}`, value: `${ac.pct3}%`, sub: `${ac.h3} aciertos · 4C: ${ac.h4}`, color: '#38bdf8' },
+          { label: 'Signo Top 4', value: `${ac.sigTop4Pct}%`, sub: (pla.signosTop || []).slice(0, 2).map(s => s.signo).join(' · '), color: '#c084fc' },
+          { label: 'Cabeza Líder', value: (pla.pesosPos[0] && pla.pesosPos[0].nombre) || 'Equil-JEV', sub: `${(pla.pesosPos[0] && pla.pesosPos[0].pesoPct) || 0}% peso`, color: '#f59e0b' }
+        ],
+        items: pla.items.map((it, idx) => {
+          const pr = proyectarNumSiBase10(it.numero, bNum, mS);
+          return {
+            rankLabel: `#${it.rank} ${esB10 ? 'PLATINO B10' : 'PLATINO'}`,
+            numero: pr.numero,
+            signo: it.signo || 'TODOS',
+            score: `${it.score}%`,
+            meta: pr.db10 ? `DB10: ${pr.db10}` : `2C ${it.prob2CPct}%`,
+            sub: `${pr.db10 ? `DB10: ${pr.db10} · ` : ''}Lift 2C: ${it.lift2CRel}% · Pos: ${it.posRelPct}% · ${it.motorDom.replace(/^[^A-Za-zÁÉÍÓÚáéíóú0-9]+/, '')}`,
+            color: idx === 0 ? '#34d399' : (idx < 4 ? '#38bdf8' : '#c084fc'),
+            highlight: idx === 0
+          };
+        }),
+        filename: `${state.loteria}_secuencial${esB10 ? '_b10' : ''}_top8_platino_${fechaTag}`
+      };
+    }
+
     if (tipoBloque === 'secuencial_fusion_b10') {
       const fus = state.calculos.secuencialFusionB10;
       if (!fus || !fus.items || !fus.items.length) return null;
@@ -10942,6 +11276,412 @@
           { label: 'Signos Top', value: f4.signos_top[0] || 'Aries', sub: f4.signos_top.slice(1, 3).join(' · '), color: '#a855f7' }
         ],
         items: f4.tickets.map((t, idx) => {
+          const pr = proyectarNumSiBase10(t.numero, baseQ, modoQ);
+          return {
+            rankLabel: `#${t.rank} ÉLITE`,
+            numero: pr.numero,
+            signo: t.signo || 'TODOS',
+            score: `${t.score_fusion}%`,
+            meta: pr.db10 ? `DB10: ${pr.db10}` : `Cohesión ${t.cohesion}x`,
+            sub: `${pr.db10 ? `DB10: ${pr.db10} · ` : ''}${t.origen_tag.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')} · D1-D4: ${t.r14_pct}% · ML: ${t.prob_ml_rel}%`,
+            color: idx === 0 ? '#f59e0b' : (idx === 1 ? '#38bdf8' : (idx === 2 ? '#10b981' : '#a855f7')),
+            highlight: idx === 0
+          };
+        }),
+        filename: `${state.loteria}_bloque_elite_oro_ml${esB10 ? '_b10' : ''}_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'mixto_b1' || tipoBloque === 'mixto_b2' || tipoBloque === 'mixto_b3') {
+      const mix = state.calculos && state.calculos.mixto;
+      if (!mix) return null;
+      const baseMixStr = `Base: #${mix.baseSorteo.n} ${mix.baseSorteo.s || ''} (${formatearFechaHumana(mix.baseSorteo.f)}) · Cobertura 2C B1+B2: ${mix.cobertura.cob2_total_pct}%`;
+      if (tipoBloque === 'mixto_b1') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 1 (8 Sin Signo · TODOS)',
+          subtitulo: 'Consenso Máximo Multi-Motor (Normal × Base 10) · 8/8 Terminales 2C y 3C Únicos',
+          loteriaLabel: lotLabel,
+          badgeDerecho: 'Bloque 1 · TODOS',
+          baseInfo: baseMixStr,
+          items: mix.bloque1.map((it, idx) => ({
+            rankLabel: `#${it.rank} CONSENSO`,
+            numero: it.numero,
+            signo: 'TODOS',
+            score: `${it.score}%`,
+            meta: `DB10: ${it.db10}`,
+            sub: `DB10: ${it.db10} · 2C *${it.t2} (${it.prob2cPct}%) · ${it.origenResumen.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')}`,
+            color: idx === 0 ? '#f59e0b' : (idx < 4 ? '#38bdf8' : '#10b981'),
+            highlight: idx === 0
+          })),
+          filename: `${state.loteria}_mixto_bloque1_todos_${fechaTag}`
+        };
+      }
+      if (tipoBloque === 'mixto_b2') {
+        return {
+          titulo: 'Predictor Mixto — Bloque 2 (8 Sin Signo · Base 10)',
+          subtitulo: 'Expansión Complementaria Base 10 + Polinómico + JEV 3C · 100% Disjunto del Bloque 1',
+          loteriaLabel: lotLabel,
+          badgeDerecho: 'Bloque 2 · Base 10',
+          baseInfo: baseMixStr,
+          items: mix.bloque2.map((it, idx) => ({
+            rankLabel: `#${it.rank} EXPANSIÓN`,
+            numero: it.numero,
+            signo: 'TODOS',
+            score: `${it.score}%`,
+            meta: `DB10: ${it.db10}`,
+            sub: `DB10: ${it.db10} · 2C *${it.t2} (${it.prob2cPct}%) · ${it.origenResumen.replace(/^[^A-Za-zÁÉÍÓÚáéíóú]+/, '')}`,
+            color: idx === 0 ? '#38bdf8' : '#06b6d4',
+            highlight: idx === 0
+          })),
+          filename: `${state.loteria}_mixto_bloque2_b10_${fechaTag}`
+        };
+      }
+      return {
+        titulo: 'Predictor Mixto — Bloque 3 (8 Con Signo · Directo)',
+        subtitulo: `Número + Signo Más Probable (Motor Empírico: EWMA + Markov + Sol↔Luna) · Top Signo: ${mix.signos.top4[0].signo}`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: mix.signoModo === '2x4_estrella' ? '2 Estrella × 4 Signos' : '8 Directo + Signo',
+        baseInfo: baseMixStr,
+        items: mix.bloque3.map((it, idx) => ({
+          rankLabel: `#${it.rank} DIRECTO`,
+          numero: it.numero,
+          signo: it.signo,
+          score: `${it.score}%`,
+          meta: `DB10: ${it.db10}`,
+          sub: `DB10: ${it.db10} · Signo ${it.signoPct}% (${it.signoRazon}) · 2C *${it.t2}`,
+          color: idx < 2 ? '#a855f7' : '#ec4899',
+          highlight: idx < 2
+        })),
+        filename: `${state.loteria}_mixto_bloque3_signos_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'custom_bloque4') {
+      const res = state.jugadas.customResult;
+      if (!res || !res.posibilidades) return null;
+      const sigEl = document.getElementById('jugCustomSigno');
+      const fecEl = document.getElementById('jugCustomFecha');
+      const signoModo = (sigEl && sigEl.value) || 'TODOS';
+      const fechaSel = (fecEl && fecEl.value) || fechaTag;
+      return {
+        titulo: `Tu Número #${res.numeroBase} + ${res.predNombre}`,
+        subtitulo: `Bloque personalizado de 4 posibilidades · ${res.detalleMotor}`,
+        loteriaLabel: res.loteria === 'sol' ? 'Astro Sol' : 'Astro Luna',
+        badgeDerecho: `Sorteo: ${formatearFechaHumana(fechaSel)}`,
+        baseInfo: `Número base elegido: #${res.numeroBase}`,
+        items: res.posibilidades.map(p => ({
+          rankLabel: `#${p.rank} ${p.titulo}`,
+          numero: p.numero,
+          signo: signoModo === 'SUGERIDO' ? p.signoSugerido : signoModo,
+          score: p.esBase ? 'BASE' : 'FUSIÓN',
+          meta: res.loteria === 'sol' ? 'Astro Sol' : 'Astro Luna',
+          sub: p.regla,
+          color: p.color,
+          highlight: p.esBase
+        })),
+        filename: `${res.loteria}_personal_${res.numeroBase}_${fechaTag}`
+      };
+    }
+
+    return null;
+  }
+
+  async function descargarFotoBloque(tipoBloque) {
+    if (!window.AstroShareCard || typeof window.AstroShareCard.downloadBlockPhoto !== 'function') {
+      mostrarToast('El generador de fotos no está disponible en este momento.', 'error');
+      return;
+    }
+    const payload = construirPayloadFotoBloque(tipoBloque);
+    if (!payload) {
+      mostrarToast('Primero calcula las predicciones de este bloque para descargar la foto.', 'info');
+      return;
+    }
+    try {
+      const filename = await window.AstroShareCard.downloadBlockPhoto(payload);
+      mostrarToast(`Foto PNG descargada: ${filename}`, 'success');
+    } catch (err) {
+      console.error('Error generando foto PNG del bloque:', tipoBloque, err);
+      mostrarToast(`No se pudo generar la foto: ${err.message}`, 'error');
+    }
+  }
+
+  // ============================================================================
+  // EXPORTADOR DE FICHERO DE APUESTAS (PLAYWRIGHT)
+  // ============================================================================
+  function generarContenidoFicheroApuestas() {
+    const top8Raw = state.calculos.top8Convergencia || [];
+    if (!top8Raw || top8Raw.length < 8) return null;
+
+    const mS = state.secuencial.modo || 'numeros';
+    const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n)
+      || (obtenerSorteosFiltrados()[0] && obtenerSorteosFiltrados()[0].n)
+      || '0000';
+    const top8 = top8Raw.slice(0, 8).map(item => ({
+      ...item,
+      numero: proyectarNumSiBase10(item.numero, bS, mS).numero
+    }));
+
+    // Base del comodín: #1 del listado (Los 8 Números de Oro), sorteando las cifras marcadas (C2 y C3 por defecto)
+    const numBase = top8[0].numero;
+    const baseD1 = numBase[0];
+    const baseD2 = numBase[1];
+    const baseD3 = numBase[2];
+    const baseD4 = numBase[3];
+
+    const countsSignos = {};
+    top8.forEach(item => {
+      if (item.signo) {
+        const s = item.signo.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        countsSignos[s] = (countsSignos[s] || 0) + 1;
+      }
+    });
+
+    // Signo más común del pronóstico, asegurando no duplicar con LEO ni ESCORPION
+    const sortedSignos = Object.keys(countsSignos).sort((a, b) => countsSignos[b] - countsSignos[a]);
+    let signoComun = sortedSignos.find(s => s !== 'LEO' && s !== 'ESCORPION');
+    if (!signoComun) {
+      signoComun = 'LIBRA';
+    }
+
+    const rc = state.secuencial.randomCifras || {};
+    const firstDigit = (rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(baseD1);
+    const d2 = (rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(baseD2);
+    const d3 = (rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(baseD3);
+    const lastDigit = (rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(baseD4);
+    const numEspecial = `${firstDigit}${d2}${d3}${lastDigit}`;
+
+    // Bloque 1: Primeros 4 números favoritos con 1000 TODOS
+    const bloque1 = top8.slice(0, 4).map(x => `${x.numero} 1000 TODOS`).join('\n');
+    // Bloque 2: Siguientes 4 números favoritos con 1000 TODOS
+    const bloque2 = top8.slice(4, 8).map(x => `${x.numero} 1000 TODOS`).join('\n');
+    // Bloque 3: Número comodín con 500 y signos TODOS, LEO, ESCORPION y el más común
+    const bloque3 = [
+      `${numEspecial} 500 TODOS`,
+      `${numEspecial} 500 LEO`,
+      `${numEspecial} 500 ESCORPION`,
+      `${numEspecial} 500 ${signoComun}`
+    ].join('\n');
+
+    const contenido = `${bloque1}\n\n${bloque2}\n\n${bloque3}\n`;
+
+    return {
+      contenido,
+      numEspecial,
+      numBase,
+      signoComun,
+      firstDigit,
+      lastDigit,
+      d2,
+      d3
+    };
+  }
+
+  function actualizarPreviewFichero() {
+    const container = document.getElementById('previewFicheroContainer');
+    const pre = document.getElementById('prePreviewFichero');
+    const tagNum = document.getElementById('previewNumeroEspecialTag');
+    const tagSigno = document.getElementById('previewSignoComunTag');
+    const textToggle = document.getElementById('textTogglePreview');
+
+    if (!container || !pre) return;
+
+    if (state.secuencial.showPreview) {
+      container.style.display = 'block';
+      if (textToggle) textToggle.textContent = '▲ Ocultar Vista Previa';
+      const gen = generarContenidoFicheroApuestas();
+      if (gen) {
+        pre.textContent = gen.contenido;
+        if (tagNum) tagNum.textContent = `Comodín: #${gen.numEspecial} (Base #1: #${gen.numBase} · ${gen.firstDigit}-${gen.d2}-${gen.d3}-${gen.lastDigit})`;
+        if (tagSigno) tagSigno.innerHTML = `Signo: ${renderSignoWithIcon(gen.signoComun, 13)}`;
+      } else {
+        pre.textContent = 'Generando pronósticos de apuestas...';
+      }
+    } else {
+      container.style.display = 'none';
+      if (textToggle) textToggle.textContent = '👁️ Vista Previa';
+    }
+  }
+
+  async function copiarFicheroApuestasAlPortapapeles() {
+    const gen = generarContenidoFicheroApuestas();
+    if (!gen) {
+      mostrarToast('Aún no se han generado los 8 números de oro para copiar', 'error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(gen.contenido);
+      mostrarToast('Lista de boletos copiada al portapapeles', 'success');
+    } catch (err) {
+      mostrarToast('No se pudo acceder al portapapeles en este navegador', 'error');
+    }
+  }
+
+  async function ejecutarExportacionFicheroPlaywright() {
+    const gen = generarContenidoFicheroApuestas();
+    if (!gen) {
+      mostrarToast('Aún no se han generado los 8 números de oro para exportar', 'error');
+      return;
+    }
+
+    const inputRuta = document.getElementById('inputRutaExportFichero');
+    const nombreBase = (inputRuta && inputRuta.value.trim()) ? inputRuta.value.trim() : state.secuencial.rutaFichero;
+    state.secuencial.rutaFichero = nombreBase;
+
+    const finalName = descargarArchivoTexto(nombreBase, gen.contenido);
+    const lineas = gen.contenido.trim().splitlines ? gen.contenido.trim().splitlines().length : gen.contenido.trim().split('\n').length;
+    mostrarToast(`¡Archivo descargado (${finalName} - ${lineas} líneas)!`, 'success');
+  }
+
+  async function guardarListaUsuarioEnNube() {
+    const inputEvaluador = document.getElementById('inputEvaluador');
+    const texto = inputEvaluador ? inputEvaluador.value : (state.evaluador.lista || '');
+    const tokens = texto.split(/\r?\n|[,;\s]+/).map(t => t.trim()).filter(t => /^\d{4}$/.test(t));
+    const unicos = Array.from(new Set(tokens));
+    if (!unicos.length) {
+      mostrarToast('Ingresa al menos un número de 4 cifras para guardar.', 'error');
+      return;
+    }
+
+    mostrarToast('Guardando lista en tu cuenta de Supabase...', 'info');
+    try {
+      const res = await apiFetch('/api/lista_usuario', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ numeros: unicos })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        mostrarToast(`¡Lista guardada en la nube! (${data.total} números)`, 'success');
+      } else {
+        throw new Error(data.detail || data.error || 'No se pudo guardar');
+      }
+    } catch (err) {
+      mostrarToast(`Error al guardar lista: ${err.message}`, 'error');
+    }
+  }
+
+  // ============================================================================
+  // AUXILIARES DE PAGINACIÓN Y FORMATO
+  // ============================================================================
+
+  function renderPaginationControls(elementId, cfg, totalPages, renderFn) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+
+    el.innerHTML = `
+      <div class="pagination-buttons">
+        <button class="btn-page" ${cfg.page <= 1 ? 'disabled' : ''} id="${elementId}-prev">‹</button>
+        <span style="font-size:0.8rem;padding:0 0.5rem;">Pág. ${cfg.page} de ${totalPages}</span>
+        <button class="btn-page" ${cfg.page >= totalPages ? 'disabled' : ''} id="${elementId}-next">›</button>
+      </div>
+    `;
+
+    const prev = document.getElementById(`${elementId}-prev`);
+    const next = document.getElementById(`${elementId}-next`);
+    if (prev) prev.addEventListener('click', () => { if (cfg.page > 1) { cfg.page--; renderFn(); } });
+    if (next) next.addEventListener('click', () => { if (cfg.page < totalPages) { cfg.page++; renderFn(); } });
+  }
+
+  function formatearFechaHumana(fStr) {
+    if (!fStr) return '';
+    const partes = fStr.split('-');
+    if (partes.length === 3) {
+      return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+    return fStr;
+  }
+
+  // ============================================================================
+  // PANEL CERRABLE DE ACIERTOS 4C / 3C DIRECTAS EN EL ÚLTIMO RESULTADO
+  // ============================================================================
+
+  function normSignoAcierto(s) {
+    return String(s || '')
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace('ESCORPIO', 'ESCORPION')
+      .replace('ESCORPIONN', 'ESCORPION');
+  }
+
+  function evaluarAciertosPredictoresParaLoteria(loteria, arr, otra, incluirAdaptativo = false) {
+    if (!Array.isArray(arr) || arr.length < 35) return null;
+    const Engine = window.AstroEngine;
+    if (!Engine) return null;
+
+    const real = arr[0];
+    const base = arr[1];
+    const realNum = String(real.n || '').padStart(4, '0').slice(0, 4);
+    const baseNum = String(base.n || '').padStart(4, '0').slice(0, 4);
+    const realSigNorm = normSignoAcierto(real.s);
+
+    const hits = [];
+    const vistos = new Set();
+
+    const registrarSiAcierto = (numRaw, signo, predictor, bloque, tabId, modo, rank) => {
+      const num = String(numRaw || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+      if (num.length !== 4) return;
+      const es4C = num === realNum;
+      const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
+      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
+      if (!es4C && !es3C && !es2C) return;
+
+      const sigNorm = normSignoAcierto(signo);
+      const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
+      const tipoCode = es4C ? '4' : (es3C ? '3' : '2');
+      const clave = `${tabId}|${modo}|${bloque}|${num}|${tipoCode}|${esSigno ? 'S' : ''}`;
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+
+      hits.push({
+        loteria,
+        numero: num,
+        signo: signo || '',
+        es4C,
+        es3C,
+        es2C,
+        esSigno,
+        predictor,
+        bloque,
+        tabId,
+        modo: modo || 'numeros',
+        rank: rank || 1
+      });
+    };
+
+    const sinFuga = arr.slice(1);
+    const serieB10All = Engine.construirSerieBase10(arr);
+    const sinFugaB10 = serieB10All.slice(1);
+    const proyB10 = (db10Num) => Engine.sumarDB10ANumero(baseNum, db10Num);
+
+    // 1. Predictor Mixto de Alta Probabilidad (Normal × Base 10)
+    try {
+      if (window.AstroMixto && typeof window.AstroMixto.compute === 'function') {
+        const mix = window.AstroMixto.compute(arr, { targetIdx: 1, loteria, otra, signoModo: '8x_top' });
+        if (mix) {
+          (mix.bloque1 || []).forEach(it =>
+            registrarSiAcierto(it.numero, 'TODOS', 'Predictor Mixto', `Bloque 1 Consenso #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque2 || []).forEach(it =>
+            registrarSiAcierto(it.numero, 'TODOS', 'Predictor Mixto', `Bloque 2 Base 10 #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque3_8x || []).forEach(it =>
+            registrarSiAcierto(it.numero, it.signo, 'Predictor Mixto', `Bloque 3 Directo (8×) #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+          (mix.bloque3_2x4 || []).forEach(it =>
+            registrarSiAcierto(it.numero, it.signo, 'Predictor Mixto', `Bloque 3 Estrella (2×4) #${it.rank}`, 'mixto', 'numeros', it.rank)
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('Error auditando AstroMixto:', err);
+    }
+
+    // 2. Predictor Secuencial (Estrella+Alt, 8 Números de Oro, Diamante, Platino, Fusión N×B10) — Normal & Base 10
+    try {
+      const secN = Engine.computePredictorSecuencial(arr, 1, 7);
+      if (secN && secN.consolidado) {
         registrarSiAcierto(secN.consolidado.numeroEstrella, '', 'Secuencial', 'Pronóstico Estrella', 'secuencial', 'numeros', 1);
         (secN.consolidado.alternativos || []).forEach((n, i) =>
           registrarSiAcierto(n, '', 'Secuencial', `Alternativo #${i + 1}`, 'secuencial', 'numeros', i + 2)
@@ -10973,6 +11713,20 @@
         if (diaB && Array.isArray(diaB.items)) {
           diaB.items.forEach(it =>
             registrarSiAcierto(proyB10(it.numero), it.signo, 'Secuencial Diamante (B10)', `8 Diamante B10 #${it.rank}`, 'secuencial', 'base10', it.rank)
+          );
+        }
+      }
+      if (typeof Engine.computePlatinoAutocalibrado === 'function') {
+        const plaN = Engine.computePlatinoAutocalibrado(arr, 1, { modo: 'numeros', skipBacktestTop8: true });
+        if (plaN && Array.isArray(plaN.items)) {
+          plaN.items.forEach(it =>
+            registrarSiAcierto(it.numero, it.signo, 'Secuencial Platino', `8 Números de Platino #${it.rank}`, 'secuencial', 'numeros', it.rank)
+          );
+        }
+        const plaB = Engine.computePlatinoAutocalibrado(arr, 1, { modo: 'base10', skipBacktestTop8: true });
+        if (plaB && Array.isArray(plaB.items)) {
+          plaB.items.forEach(it =>
+            registrarSiAcierto(proyB10(it.numero), it.signo, 'Secuencial Platino (B10)', `8 Platino B10 #${it.rank}`, 'secuencial', 'base10', it.rank)
           );
         }
       }

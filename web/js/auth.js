@@ -209,9 +209,13 @@ window.AstroAuth = (function () {
   }
 
   async function getAccessToken() {
-    if (!supabaseClient) return null;
-    const { data } = await supabaseClient.auth.getSession();
-    currentSession = data ? data.session : null;
+    if (!supabaseClient) return currentSession ? currentSession.access_token : null;
+    try {
+      const { data } = await supabaseClient.auth.getSession();
+      if (data && data.session) {
+        currentSession = data.session;
+      }
+    } catch (e) {}
     return currentSession ? currentSession.access_token : null;
   }
 
@@ -250,6 +254,15 @@ window.AstroAuth = (function () {
 
   function getUser() {
     return currentProfile;
+  }
+
+  // Garantizar enlace del formulario incluso si algún script posterior fallara al cargar
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindLoginForm);
+    } else {
+      bindLoginForm();
+    }
   }
 
   return {

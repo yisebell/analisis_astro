@@ -4355,6 +4355,118 @@ th.sortable-th.active-sort .sort-icon {
   color: #0284c7;
 }
 
+/* ==============================================================================
+   MOTOR NEURONAL SECUENCIAL AUTOCALIBRADO — LOS 8 NÚMEROS DE PLATINO
+   ============================================================================== */
+.platino-panel {
+  border-color: rgba(16, 185, 129, 0.55) !important;
+  background: radial-gradient(circle at top left, rgba(16, 185, 129, 0.14) 0%, rgba(226, 232, 240, 0.06) 45%, var(--bg-card) 86%) !important;
+  box-shadow: 0 14px 36px -14px rgba(16, 185, 129, 0.25);
+}
+
+[data-theme="light"] .platino-panel {
+  background: linear-gradient(135deg, rgba(209, 250, 229, 0.72) 0%, rgba(241, 245, 249, 0.8) 50%, #ffffff 100%) !important;
+  border-color: rgba(5, 150, 105, 0.42) !important;
+}
+
+.platino-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.platino-kpi-box {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.65rem;
+}
+
+[data-theme="light"] .platino-kpi-box {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(5, 150, 105, 0.3);
+}
+
+.platino-weights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 0.75rem;
+}
+
+.platino-weights-box {
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+}
+
+[data-theme="light"] .platino-weights-box {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.platino-weight-row {
+  display: grid;
+  grid-template-columns: 96px 1fr 48px 46px;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  margin-top: 0.32rem;
+}
+
+.platino-weight-bar-bg {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.platino-weight-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.platino-weight-bar-fill.is-low {
+  background: linear-gradient(90deg, #64748b, #94a3b8);
+}
+
+.platino-card {
+  border-color: rgba(16, 185, 129, 0.36) !important;
+}
+
+.platino-card.is-top1 {
+  border-color: rgba(52, 211, 153, 0.85) !important;
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.24) !important;
+}
+
+.platino-card .convergencia-rank-badge {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #34d399 !important;
+  border-color: rgba(16, 185, 129, 0.5) !important;
+}
+
+[data-theme="light"] .platino-card .convergencia-rank-badge {
+  background: rgba(209, 250, 229, 0.95) !important;
+  color: #047857 !important;
+  border-color: rgba(5, 150, 105, 0.45) !important;
+}
+
+.platino-card .convergencia-number {
+  color: #34d399;
+}
+
+.platino-card.is-top1 .convergencia-number {
+  background: linear-gradient(135deg, #e2e8f0 0%, #34d399 55%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme="light"] .platino-card .convergencia-number {
+  color: #059669;
+}
+
 .predictor-hit-go {
   background: transparent;
   border: 1px solid rgba(99, 102, 241, 0.35);

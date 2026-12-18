@@ -2363,6 +2363,715 @@ window.AstroEngine = (function () {
 
     /**
      * ==============================================================================
+     * MOTOR NEURONAL SECUENCIAL AUTOCALIBRADO — LOS 8 NÚMEROS DE PLATINO
+     * ==============================================================================
+     * Recorre cronológicamente TODO el histórico desde el primer sorteo hasta targetIdx
+     * en O(N) sin fuga de datos, evaluando el error real (Cross-Entropy / Log-Loss) en
+     * cada paso y reajustando los pesos de:
+     *  - 9 Cabezas de Atención Posicionales (Markov-1, N-grama-2, N-grama-3, Cross-Attn,
+     *    Salto-B10, EWMA-Dual, Equil-JEV, Par/Terna, DíaSem/Prior) por cada dígito D1..D4
+     *  - 5 Cabezas de Estructura 2C/3C (Pos-Neuronal, Trans-P34, Salto-ΔP34, 2ª Terna, Equil-JEV)
+     *  - 4 Cabezas de Signo (Markov-Sig, EWMA-Sig, Equil-JEV, Prior-Unif)
+     * mediante Multiplicative Weights (Hedge) + Fixed-Share mixing para adaptarse a
+     * cambios de régimen, entregando el diagnóstico real de aciertos, los pesos aprendidos
+     * y Los 8 Números de Platino (8/8 terminales 2C y 3C únicos).
+     */
+    computePlatinoAutocalibrado: function (sorteosReal, targetIdx, opts) {
+      if (!Array.isArray(sorteosReal) || sorteosReal.length < 40) return null;
+      opts = opts || {};
+      const modoB10 = opts.modo === 'base10';
+      const skipBacktestTop8 = Boolean(opts.skipBacktestTop8);
+      const maxT = Math.max(0, sorteosReal.length - 35);
+      const tIdx = (typeof targetIdx === 'number' && targetIdx >= 0) ? Math.min(targetIdx, maxT) : 0;
+
+      const serieAll = modoB10 ? this.construirSerieBase10(sorteosReal) : sorteosReal;
+      if (!serieAll || serieAll.length <= tIdx + 25) return null;
+
+      const workDesc = tIdx > 0 ? serieAll.slice(tIdx) : serieAll;
+      const realDesc = tIdx > 0 ? sorteosReal.slice(tIdx) : sorteosReal;
+      const N = workDesc.length;
+      if (N < 25) return null;
+
+      const SIGNOS_CANON = [
+        'Aries', 'Tauro', 'Geminis', 'Cancer', 'Leo', 'Virgo',
+        'Libra', 'Escorpion', 'Sagitario', 'Capricornio', 'Acuario', 'Piscis'
+      ];
+      const normSig = (s) => String(s || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const SIG_IDX = Object.create(null);
+      SIGNOS_CANON.forEach((s, i) => { SIG_IDX[normSig(s)] = i; });
+      SIG_IDX['ESCORPIO'] = 7;
+
+      const crono = new Array(N);
+      const cronoReal = new Array(N);
+      for (let i = 0; i < N; i++) {
+        crono[i] = workDesc[N - 1 - i];
+        cronoReal[i] = realDesc[N - 1 - i];
+      }
+
+      const etaPos = 0.14;
+      const sharePos = 0.006;
+      const etaStruct = 0.10;
+      const shareStruct = 0.008;
+      const evalWindow = Math.min(500, Math.max(30, N - 80));
+      const evalStart = Math.max(20, N - evalWindow);
+
+      const K_POS = 9;
+      const posExpNames = [
+        'Markov-1', 'N-grama-2', 'N-grama-3', 'Cross-Attn',
+        'Salto-B10', 'EWMA-Dual', 'Equil-JEV', 'Par/Terna', 'DíaSem/Prior'
+      ];
+      const K_2C = 5;
+      const structNames = ['Pos-Neuronal', 'Trans-P34', 'Salto-ΔP34', '2ª Terna', 'Equil-JEV'];
+      const K_SIG = 4;
+      const sigNames = ['Markov-Sig', 'EWMA-Sig', 'Equil-JEV', 'Prior-Unif'];
+
+      const wPos = Array.from({ length: 4 }, () => new Float64Array(K_POS).fill(1 / K_POS));
+      const w2C = new Float64Array(K_2C).fill(1 / K_2C);
+      const wSig = new Float64Array(K_SIG).fill(1 / K_SIG);
+
+      // Memorias incrementales O(1)
+      const m1 = Array.from({ length: 4 }, () => new Float64Array(100));
+      const m1Tot = Array.from({ length: 4 }, () => new Float64Array(10));
+      const m2 = Array.from({ length: 4 }, () => new Float64Array(1000));
+      const m2Tot = Array.from({ length: 4 }, () => new Float64Array(100));
+      const m3Map = [new Map(), new Map(), new Map(), new Map()];
+
+      const cross = Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => new Float64Array(100)));
+      const crossTot = Array.from({ length: 4 }, () => new Float64Array(10));
+
+      const d1Mark = Array.from({ length: 4 }, () => new Float64Array(100));
+      const d1Tot = Array.from({ length: 4 }, () => new Float64Array(10));
+
+      const ewmaS = Array.from({ length: 4 }, () => new Float64Array(10).fill(0.1));
+      const ewmaM = Array.from({ length: 4 }, () => new Float64Array(10).fill(0.1));
+      const freqPos = Array.from({ length: 4 }, () => new Int32Array(10));
+      const lastSeenPos = Array.from({ length: 4 }, () => new Int32Array(10).fill(-1));
+      const dowPos = Array.from({ length: 4 }, () => new Float64Array(70));
+      const dowTot = new Float64Array(7);
+
+      const cP12 = new Int32Array(100);
+      const cP34 = new Int32Array(100);
+      const cP14 = new Int32Array(100);
+      const lastP34 = new Int32Array(100).fill(-1);
+      const transP12 = new Map();
+      const transP34 = new Map();
+      const transP14 = new Map();
+      const transDeltaP34 = new Map();
+      const transT123 = new Map();
+      const transT234 = new Map();
+
+      const p34ToD = [new Float64Array(1000), new Float64Array(1000)];
+      const p34Tot = new Float64Array(100);
+      const p12ToD = [new Float64Array(1000), new Float64Array(1000)];
+      const p12Tot = new Float64Array(100);
+
+      const sigMark = new Float64Array(144);
+      const sigMarkTot = new Float64Array(12);
+      const sigEwma = new Float64Array(12).fill(1 / 12);
+      const sigFreq = new Int32Array(12);
+      const sigLast = new Int32Array(12).fill(-1);
+
+      // Pre-extracción rápida
+      const histDigs = new Uint8Array(N * 4);
+      const histSigs = new Int8Array(N);
+      const histDow = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        const s = pad(crono[i].n || 0, 4);
+        histDigs[i * 4] = s.charCodeAt(0) - 48;
+        histDigs[i * 4 + 1] = s.charCodeAt(1) - 48;
+        histDigs[i * 4 + 2] = s.charCodeAt(2) - 48;
+        histDigs[i * 4 + 3] = s.charCodeAt(3) - 48;
+        const si = SIG_IDX[normSig(cronoReal[i].s)];
+        histSigs[i] = si !== undefined ? si : -1;
+        const fStr = cronoReal[i].f || '';
+        if (fStr.length >= 10) {
+          const dt = new Date(`${fStr.slice(0, 10)}T12:00:00Z`);
+          histDow[i] = isNaN(dt.getTime()) ? 0 : dt.getUTCDay();
+        }
+      }
+
+      const pExpPos = Array.from({ length: 4 }, () => Array.from({ length: K_POS }, () => new Float64Array(10)));
+      const pFinalPos = Array.from({ length: 4 }, () => new Float64Array(10));
+      const pExp2C = Array.from({ length: K_2C }, () => new Float64Array(100));
+      const pFinal2C = new Float64Array(100);
+      const pExpSig = Array.from({ length: K_SIG }, () => new Float64Array(12));
+      const pFinalSig = new Float64Array(12);
+
+      let llPosAll = 0, ll2CAll = 0, llSigAll = 0, nLLAll = 0, nSigLLAll = 0;
+      let llPosRec = 0, ll2CRec = 0, nLLRec = 0;
+      const recStats = {
+        n: 0, h4: 0, h3: 0, h2: 0,
+        sigTop1: 0, sigTop4: 0,
+        bestDigSum: 0, near1Miss4C: 0,
+        posHits: [0, 0, 0, 0]
+      };
+
+      const computeExperts = (t, dowTarget) => {
+        const o1 = (t - 1) * 4;
+        const prev1 = [histDigs[o1], histDigs[o1 + 1], histDigs[o1 + 2], histDigs[o1 + 3]];
+        const o2 = (t - 2) * 4;
+        const prev2 = [histDigs[o2], histDigs[o2 + 1], histDigs[o2 + 2], histDigs[o2 + 3]];
+        const o3 = (t - 3) * 4;
+        const prev3 = [histDigs[o3], histDigs[o3 + 1], histDigs[o3 + 2], histDigs[o3 + 3]];
+
+        const prevP12 = prev1[0] * 10 + prev1[1];
+        const prevP34 = prev1[2] * 10 + prev1[3];
+        const prevP14 = prev1[0] * 10 + prev1[3];
+        const prevT123 = prev1[0] * 100 + prev1[1] * 10 + prev1[2];
+        const prevT234 = prev1[1] * 100 + prev1[2] * 10 + prev1[3];
+        const prevDelta = [
+          (prev1[0] - prev2[0] + 10) % 10,
+          (prev1[1] - prev2[1] + 10) % 10,
+          (prev1[2] - prev2[2] + 10) % 10,
+          (prev1[3] - prev2[3] + 10) % 10
+        ];
+        const prevDeltaP34 = prevDelta[2] * 10 + prevDelta[3];
+
+        for (let p = 0; p < 4; p++) {
+          const ex = pExpPos[p];
+          const dPrev1 = prev1[p];
+          const dPrev2 = prev2[p];
+          const dPrev3 = prev3[p];
+
+          const tot1 = m1Tot[p][dPrev1];
+          const base1 = dPrev1 * 10;
+          for (let d = 0; d < 10; d++) ex[0][d] = (m1[p][base1 + d] + 4.5) / (tot1 + 45);
+
+          const idx2 = dPrev2 * 10 + dPrev1;
+          const tot2 = m2Tot[p][idx2];
+          const base2 = idx2 * 10;
+          for (let d = 0; d < 10; d++) ex[1][d] = (m2[p][base2 + d] + 65 * ex[0][d]) / (tot2 + 65);
+
+          const key3 = dPrev3 * 100 + dPrev2 * 10 + dPrev1;
+          const arr3 = m3Map[p].get(key3);
+          if (arr3 && arr3[10] > 0) {
+            const tot3 = arr3[10];
+            for (let d = 0; d < 10; d++) ex[2][d] = (arr3[d] + 45 * ex[1][d]) / (tot3 + 45);
+          } else {
+            for (let d = 0; d < 10; d++) ex[2][d] = ex[1][d];
+          }
+
+          let sumC = 0;
+          for (let d = 0; d < 10; d++) {
+            let acc = 0;
+            for (let sp = 0; sp < 4; sp++) {
+              if (sp === p) continue;
+              const sd = prev1[sp];
+              const cTot = crossTot[sp][sd];
+              acc += (cross[sp][p][sd * 10 + d] + 5.0) / (cTot + 50);
+            }
+            ex[3][d] = acc / 3;
+            sumC += ex[3][d];
+          }
+          for (let d = 0; d < 10; d++) ex[3][d] /= (sumC || 1);
+
+          const pd = prevDelta[p];
+          const dTot = d1Tot[p][pd];
+          const dBase = pd * 10;
+          for (let d = 0; d < 10; d++) {
+            const neededDelta = (d - dPrev1 + 10) % 10;
+            ex[4][d] = (d1Mark[p][dBase + neededDelta] + 4.5) / (dTot + 45);
+          }
+
+          let sEs = 0, sEm = 0;
+          for (let d = 0; d < 10; d++) { sEs += ewmaS[p][d]; sEm += ewmaM[p][d]; }
+          for (let d = 0; d < 10; d++) {
+            ex[5][d] = 0.28 * (ewmaS[p][d] / (sEs || 1)) + 0.37 * (ewmaM[p][d] / (sEm || 1)) + 0.035;
+          }
+
+          const expF = Math.max(1, t / 10);
+          let sJev = 0;
+          for (let d = 0; d < 10; d++) {
+            const def = Math.max(0, (expF - freqPos[p][d]) / Math.sqrt(expF));
+            const atr = lastSeenPos[p][d] >= 0 ? Math.min(30, (t - 1) - lastSeenPos[p][d]) : 10;
+            ex[6][d] = 1.0 + 0.045 * def + 0.006 * atr;
+            sJev += ex[6][d];
+          }
+          for (let d = 0; d < 10; d++) ex[6][d] /= (sJev || 1);
+
+          if (p === 0 || p === 1) {
+            const pt = p12Tot[prevP12];
+            const arrP = p12ToD[p];
+            const bIdx = prevP12 * 10;
+            for (let d = 0; d < 10; d++) ex[7][d] = (arrP[bIdx + d] + 5.5) / (pt + 55);
+          } else {
+            const pt = p34Tot[prevP34];
+            const arrP = p34ToD[p - 2];
+            const bIdx = prevP34 * 10;
+            for (let d = 0; d < 10; d++) ex[7][d] = (arrP[bIdx + d] + 5.5) / (pt + 55);
+          }
+
+          const dTotW = dowTot[dowTarget];
+          const dBaseW = dowTarget * 10;
+          for (let d = 0; d < 10; d++) {
+            ex[8][d] = (dowPos[p][dBaseW + d] + 7.0) / (dTotW + 70);
+          }
+
+          const pf = pFinalPos[p];
+          let sP = 0;
+          for (let d = 0; d < 10; d++) {
+            let v = 0;
+            for (let k = 0; k < K_POS; k++) v += wPos[p][k] * ex[k][d];
+            pf[d] = v; sP += v;
+          }
+          for (let d = 0; d < 10; d++) pf[d] /= (sP || 1);
+        }
+
+        // 5 Cabezas 2C Terminal (P34)
+        for (let a = 0; a < 10; a++) {
+          for (let b = 0; b < 10; b++) {
+            pExp2C[0][a * 10 + b] = pFinalPos[2][a] * pFinalPos[3][b];
+          }
+        }
+        const arrTP34 = transP34.get(prevP34);
+        const totTP34 = arrTP34 ? arrTP34[100] : 0;
+        for (let i = 0; i < 100; i++) {
+          const marg = (cP34[i] + 1) / (t + 100);
+          pExp2C[1][i] = ((arrTP34 ? arrTP34[i] : 0) + 140 * marg) / (totTP34 + 140);
+        }
+        const arrTDP34 = transDeltaP34.get(prevDeltaP34);
+        const totTDP34 = arrTDP34 ? arrTDP34[100] : 0;
+        for (let a = 0; a < 10; a++) {
+          for (let b = 0; b < 10; b++) {
+            const da = (a - prev1[2] + 10) % 10;
+            const db = (b - prev1[3] + 10) % 10;
+            pExp2C[2][a * 10 + b] = ((arrTDP34 ? arrTDP34[da * 10 + db] : 0) + 140 * 0.01) / (totTDP34 + 140);
+          }
+        }
+        pExp2C[3].fill(0);
+        const mapT2 = transT234.get(prevT234);
+        let totT2 = 0;
+        if (mapT2) {
+          mapT2.forEach((cnt, nextT) => { pExp2C[3][nextT % 100] += cnt; totT2 += cnt; });
+        }
+        for (let i = 0; i < 100; i++) {
+          pExp2C[3][i] = (pExp2C[3][i] + 70 * pExp2C[0][i]) / (totT2 + 70);
+        }
+        const expP = Math.max(1, t / 100);
+        let sJ2 = 0;
+        for (let i = 0; i < 100; i++) {
+          const def = Math.max(0, (expP - cP34[i]) / Math.sqrt(expP));
+          const atr = lastP34[i] >= 0 ? Math.min(280, (t - 1) - lastP34[i]) : 100;
+          pExp2C[4][i] = 1.0 + 0.03 * def + 0.0011 * atr;
+          sJ2 += pExp2C[4][i];
+        }
+        for (let i = 0; i < 100; i++) pExp2C[4][i] /= (sJ2 || 1);
+
+        let s2C = 0;
+        for (let i = 0; i < 100; i++) {
+          let v = 0;
+          for (let k = 0; k < K_2C; k++) v += w2C[k] * pExp2C[k][i];
+          pFinal2C[i] = v; s2C += v;
+        }
+        for (let i = 0; i < 100; i++) pFinal2C[i] /= (s2C || 1);
+
+        // 4 Cabezas de Signo
+        const prevS = histSigs[t - 1];
+        const sTotM = prevS >= 0 ? sigMarkTot[prevS] : 0;
+        for (let s = 0; s < 12; s++) {
+          pExpSig[0][s] = prevS >= 0 ? (sigMark[prevS * 12 + s] + 4.0) / (sTotM + 48) : 1 / 12;
+        }
+        let sEwSig = 0;
+        for (let s = 0; s < 12; s++) sEwSig += sigEwma[s];
+        for (let s = 0; s < 12; s++) pExpSig[1][s] = 0.4 * (sigEwma[s] / (sEwSig || 1)) + 0.6 / 12;
+        const expS = Math.max(1, t / 12);
+        let sJevS = 0;
+        for (let s = 0; s < 12; s++) {
+          const def = Math.max(0, (expS - sigFreq[s]) / Math.sqrt(expS));
+          const atr = sigLast[s] >= 0 ? Math.min(36, (t - 1) - sigLast[s]) : 12;
+          pExpSig[2][s] = 1 + 0.05 * def + 0.01 * atr;
+          sJevS += pExpSig[2][s];
+        }
+        for (let s = 0; s < 12; s++) pExpSig[2][s] /= (sJevS || 1);
+        pExpSig[3].fill(1 / 12);
+
+        let sSF = 0;
+        for (let s = 0; s < 12; s++) {
+          pFinalSig[s] = wSig[0]*pExpSig[0][s] + wSig[1]*pExpSig[1][s] + wSig[2]*pExpSig[2][s] + wSig[3]*pExpSig[3][s];
+          sSF += pFinalSig[s];
+        }
+        for (let s = 0; s < 12; s++) pFinalSig[s] /= (sSF || 1);
+
+        return { prevP12, prevP14, prevT123, prevT234 };
+      };
+
+      const buildTop8FromCurrent = (t, ctx, detallado) => {
+        const top2CIdx = [];
+        const usedTmp = new Uint8Array(100);
+        for (let r = 0; r < 14; r++) {
+          let bi = -1, bv = -1;
+          for (let i = 0; i < 100; i++) {
+            if (!usedTmp[i] && pFinal2C[i] > bv) { bv = pFinal2C[i]; bi = i; }
+          }
+          if (bi === -1) break;
+          usedTmp[bi] = 1;
+          top2CIdx.push(bi);
+        }
+
+        const topD0 = [0,1,2,3,4,5,6,7,8,9].sort((a, b) => pFinalPos[0][b] - pFinalPos[0][a]).slice(0, 5);
+        const topD1 = [0,1,2,3,4,5,6,7,8,9].sort((a, b) => pFinalPos[1][b] - pFinalPos[1][a]).slice(0, 5);
+        const mapT1 = transT123.get(ctx.prevT123);
+        const mapT2 = transT234.get(ctx.prevT234);
+        const arrTP12 = transP12.get(ctx.prevP12);
+        const arrTP14 = transP14.get(ctx.prevP14);
+        const totTP12 = arrTP12 ? arrTP12[100] : 0;
+        const totTP14 = arrTP14 ? arrTP14[100] : 0;
+
+        const bestPer2C = [];
+        for (let m = 0; m < top2CIdx.length; m++) {
+          const p34 = top2CIdx[m];
+          const d2 = (p34 / 10) | 0;
+          const d3 = p34 % 10;
+          let bestScore = -1e9;
+          let bestRec = null;
+          for (let i0 = 0; i0 < 5; i0++) {
+            const d0 = topD0[i0];
+            for (let i1 = 0; i1 < 5; i1++) {
+              const d1 = topD1[i1];
+              const p12 = d0 * 10 + d1;
+              const p14 = d0 * 10 + d3;
+              const t123 = d0 * 100 + d1 * 10 + d2;
+              const t234 = d1 * 100 + d2 * 10 + d3;
+
+              const probP12 = ((arrTP12 ? arrTP12[p12] : 0) + 120 * ((cP12[p12] + 1) / (t + 100))) / (totTP12 + 120);
+              const probP14 = ((arrTP14 ? arrTP14[p14] : 0) + 120 * ((cP14[p14] + 1) / (t + 100))) / (totTP14 + 120);
+              const t1Hit = (mapT1 && mapT1.get(t123)) ? mapT1.get(t123) : 0;
+              const t2Hit = (mapT2 && mapT2.get(t234)) ? mapT2.get(t234) : 0;
+
+              const score = Math.log(pFinal2C[p34] + 1e-6) * 1.2 +
+                Math.log(pFinalPos[0][d0] + 1e-6) * 0.9 +
+                Math.log(pFinalPos[1][d1] + 1e-6) * 0.9 +
+                Math.log(probP12 * 100 + 1e-3) * 0.22 +
+                Math.log(probP14 * 100 + 1e-3) * 0.25 +
+                Math.min(0.4, t1Hit * 0.14) + Math.min(0.5, t2Hit * 0.18);
+
+              if (score > bestScore) {
+                bestScore = score;
+                bestRec = detallado ? {
+                  num: `${d0}${d1}${d2}${d3}`,
+                  p34, score, d0, d1, d2, d3,
+                  prob2C: pFinal2C[p34],
+                  probPosAvg: (pFinalPos[0][d0] + pFinalPos[1][d1] + pFinalPos[2][d2] + pFinalPos[3][d3]) / 4,
+                  probP12, probP14, t1Hit, t2Hit
+                } : { num: `${d0}${d1}${d2}${d3}`, p34, score };
+              }
+            }
+          }
+          if (bestRec) bestPer2C.push(bestRec);
+        }
+        bestPer2C.sort((a, b) => b.score - a.score);
+        const topSigs = [0,1,2,3,4,5,6,7,8,9,10,11].sort((a, b) => pFinalSig[b] - pFinalSig[a]).slice(0, 4);
+        return { top8: bestPer2C.slice(0, 8), topSigs };
+      };
+
+      const updateWeights = (t) => {
+        const o = t * 4;
+        const realD = [histDigs[o], histDigs[o + 1], histDigs[o + 2], histDigs[o + 3]];
+        const realP34 = realD[2] * 10 + realD[3];
+        const realS = histSigs[t];
+
+        let stepPosLL = 0;
+        for (let p = 0; p < 4; p++) {
+          const y = realD[p];
+          const ex = pExpPos[p];
+          stepPosLL += -Math.log(Math.max(1e-6, pFinalPos[p][y]));
+          let sumW = 0;
+          for (let k = 0; k < K_POS; k++) {
+            const lossK = -Math.log(Math.max(1e-6, ex[k][y]));
+            wPos[p][k] *= Math.exp(-etaPos * lossK);
+            sumW += wPos[p][k];
+          }
+          for (let k = 0; k < K_POS; k++) {
+            wPos[p][k] = (1 - sharePos) * (wPos[p][k] / (sumW || 1)) + sharePos / K_POS;
+          }
+        }
+
+        const step2CLL = -Math.log(Math.max(1e-6, pFinal2C[realP34]));
+        let sW2 = 0;
+        for (let k = 0; k < K_2C; k++) {
+          const loss2 = -Math.log(Math.max(1e-6, pExp2C[k][realP34]));
+          w2C[k] *= Math.exp(-etaStruct * loss2);
+          sW2 += w2C[k];
+        }
+        for (let k = 0; k < K_2C; k++) {
+          w2C[k] = (1 - shareStruct) * (w2C[k] / (sW2 || 1)) + shareStruct / K_2C;
+        }
+
+        if (realS >= 0) {
+          llSigAll += -Math.log(Math.max(1e-6, pFinalSig[realS]));
+          nSigLLAll++;
+          let sWS = 0;
+          for (let k = 0; k < K_SIG; k++) {
+            const lossS = -Math.log(Math.max(1e-6, pExpSig[k][realS]));
+            wSig[k] *= Math.exp(-0.10 * lossS);
+            sWS += wSig[k];
+          }
+          for (let k = 0; k < K_SIG; k++) {
+            wSig[k] = 0.992 * (wSig[k] / (sWS || 1)) + 0.008 / K_SIG;
+          }
+        }
+
+        llPosAll += stepPosLL;
+        ll2CAll += step2CLL;
+        nLLAll++;
+        if (t >= evalStart) {
+          llPosRec += stepPosLL;
+          ll2CRec += step2CLL;
+          nLLRec++;
+        }
+      };
+
+      const ingestDraw = (t) => {
+        const o = t * 4;
+        const d0 = histDigs[o], d1 = histDigs[o + 1], d2 = histDigs[o + 2], d3 = histDigs[o + 3];
+        const curD = [d0, d1, d2, d3];
+        const p12 = d0 * 10 + d1, p34 = d2 * 10 + d3, p14 = d0 * 10 + d3;
+        const t123 = d0 * 100 + d1 * 10 + d2, t234 = d1 * 100 + d2 * 10 + d3;
+        const dw = histDow[t];
+
+        dowTot[dw]++;
+        for (let p = 0; p < 4; p++) {
+          for (let x = 0; x < 10; x++) { ewmaS[p][x] *= 0.95; ewmaM[p][x] *= 0.99; }
+          ewmaS[p][curD[p]] += 0.05;
+          ewmaM[p][curD[p]] += 0.01;
+          freqPos[p][curD[p]]++;
+          lastSeenPos[p][curD[p]] = t;
+          dowPos[p][dw * 10 + curD[p]]++;
+        }
+
+        cP12[p12]++; cP34[p34]++; cP14[p14]++;
+        lastP34[p34] = t;
+
+        const sig = histSigs[t];
+        if (sig >= 0) {
+          for (let s = 0; s < 12; s++) sigEwma[s] *= 0.96;
+          sigEwma[sig] += 0.04;
+          sigFreq[sig]++;
+          sigLast[sig] = t;
+        }
+
+        if (t >= 1) {
+          const o1 = (t - 1) * 4;
+          const prev1 = [histDigs[o1], histDigs[o1 + 1], histDigs[o1 + 2], histDigs[o1 + 3]];
+          for (let p = 0; p < 4; p++) {
+            m1[p][prev1[p] * 10 + curD[p]]++;
+            m1Tot[p][prev1[p]]++;
+            crossTot[p][prev1[p]]++;
+            for (let dp = 0; dp < 4; dp++) cross[p][dp][prev1[p] * 10 + curD[dp]]++;
+          }
+          const prevP12 = prev1[0]*10 + prev1[1], prevP34 = prev1[2]*10 + prev1[3], prevP14 = prev1[0]*10 + prev1[3];
+          p12ToD[0][prevP12*10 + d0]++; p12ToD[1][prevP12*10 + d1]++; p12Tot[prevP12]++;
+          p34ToD[0][prevP34*10 + d2]++; p34ToD[1][prevP34*10 + d3]++; p34Tot[prevP34]++;
+
+          let a12 = transP12.get(prevP12); if (!a12) { a12 = new Float64Array(101); transP12.set(prevP12, a12); }
+          a12[p12]++; a12[100]++;
+          let a34 = transP34.get(prevP34); if (!a34) { a34 = new Float64Array(101); transP34.set(prevP34, a34); }
+          a34[p34]++; a34[100]++;
+          let a14 = transP14.get(prevP14); if (!a14) { a14 = new Float64Array(101); transP14.set(prevP14, a14); }
+          a14[p14]++; a14[100]++;
+
+          const prevT123 = prev1[0]*100 + prev1[1]*10 + prev1[2];
+          const prevT234 = prev1[1]*100 + prev1[2]*10 + prev1[3];
+          let mt1 = transT123.get(prevT123); if (!mt1) { mt1 = new Map(); transT123.set(prevT123, mt1); }
+          mt1.set(t123, (mt1.get(t123) || 0) + 1);
+          let mt2 = transT234.get(prevT234); if (!mt2) { mt2 = new Map(); transT234.set(prevT234, mt2); }
+          mt2.set(t234, (mt2.get(t234) || 0) + 1);
+
+          const prevS = histSigs[t - 1];
+          if (prevS >= 0 && sig >= 0) { sigMark[prevS*12 + sig]++; sigMarkTot[prevS]++; }
+        }
+
+        if (t >= 2) {
+          const o1 = (t - 1) * 4, o2 = (t - 2) * 4;
+          const p1 = [histDigs[o1], histDigs[o1+1], histDigs[o1+2], histDigs[o1+3]];
+          const p2 = [histDigs[o2], histDigs[o2+1], histDigs[o2+2], histDigs[o2+3]];
+          for (let p = 0; p < 4; p++) {
+            const idx2 = p2[p]*10 + p1[p];
+            m2[p][idx2*10 + curD[p]]++; m2Tot[p][idx2]++;
+            const prevDel = (p1[p] - p2[p] + 10) % 10;
+            const curDel = (curD[p] - p1[p] + 10) % 10;
+            d1Mark[p][prevDel*10 + curDel]++; d1Tot[p][prevDel]++;
+          }
+          const prevDP34 = ((p1[2]-p2[2]+10)%10)*10 + ((p1[3]-p2[3]+10)%10);
+          const curDP34 = ((curD[2]-p1[2]+10)%10)*10 + ((curD[3]-p1[3]+10)%10);
+          let ad34 = transDeltaP34.get(prevDP34); if (!ad34) { ad34 = new Float64Array(101); transDeltaP34.set(prevDP34, ad34); }
+          ad34[curDP34]++; ad34[100]++;
+        }
+
+        if (t >= 3) {
+          const o1 = (t - 1) * 4, o2 = (t - 2) * 4, o3 = (t - 3) * 4;
+          for (let p = 0; p < 4; p++) {
+            const key3 = histDigs[o3+p]*100 + histDigs[o2+p]*10 + histDigs[o1+p];
+            let a3 = m3Map[p].get(key3);
+            if (!a3) { a3 = new Float64Array(11); m3Map[p].set(key3, a3); }
+            a3[curD[p]]++; a3[10]++;
+          }
+        }
+      };
+
+      // Recorrido cronológico completo t = 0 .. N - 1 (calibración causal paso a paso)
+      for (let t = 0; t < N; t++) {
+        if (t >= 10) {
+          const ctx = computeExperts(t, histDow[t]);
+          if (!skipBacktestTop8 && t >= evalStart) {
+            const pred = buildTop8FromCurrent(t, ctx, false);
+            const realN = pad(cronoReal[t].n || 0, 4);
+            const baseRealN = pad(cronoReal[t - 1].n || 0, 4);
+            const realS = histSigs[t];
+
+            recStats.n++;
+            let a4 = false, a3 = false, a2 = false, bestDig = 0, near4 = false;
+            const hitMask = [false, false, false, false];
+            for (let j = 0; j < pred.top8.length; j++) {
+              const numP = modoB10 ? this.sumarDB10ANumero(baseRealN, pred.top8[j].num) : pred.top8[j].num;
+              if (numP === realN) a4 = true;
+              if (numP.slice(1, 4) === realN.slice(1, 4)) a3 = true;
+              if (numP.slice(2, 4) === realN.slice(2, 4)) a2 = true;
+              let dg = 0;
+              for (let p = 0; p < 4; p++) {
+                if (numP[p] === realN[p]) { dg++; hitMask[p] = true; }
+              }
+              if (dg > bestDig) bestDig = dg;
+              if (dg === 3) near4 = true;
+            }
+            if (a4) recStats.h4++;
+            if (a3) recStats.h3++;
+            if (a2) recStats.h2++;
+            if (!a4 && near4) recStats.near1Miss4C++;
+            recStats.bestDigSum += bestDig;
+            for (let p = 0; p < 4; p++) if (hitMask[p]) recStats.posHits[p]++;
+            if (realS >= 0) {
+              if (pred.topSigs[0] === realS) recStats.sigTop1++;
+              if (pred.topSigs.includes(realS)) recStats.sigTop4++;
+            }
+          }
+          updateWeights(t);
+        }
+        ingestDraw(t);
+      }
+
+      // Forward Pass final (t = N) con los pesos ya autocalibrados hasta el sorteo base actual
+      const nextDow = (histDow[N - 1] + 1) % 7;
+      const finalCtx = computeExperts(N, nextDow);
+      const finalPred = buildTop8FromCurrent(N, finalCtx, true);
+
+      const topSignos = finalPred.topSigs.map(si => ({
+        signo: SIGNOS_CANON[si] || 'Aries',
+        probPct: Math.round(pFinalSig[si] * 1000) / 10
+      }));
+
+      // Construir tabla de pesos aprendidos para transparencia visual
+      const pesosPos = posExpNames.map((nombre, k) => {
+        const porPos = [0, 1, 2, 3].map(p => Math.round(wPos[p][k] * 1000) / 10);
+        const avg = Math.round(((wPos[0][k] + wPos[1][k] + wPos[2][k] + wPos[3][k]) / 4) * 1000) / 10;
+        return { nombre, pesoPct: avg, porPos, deltaVsInit: Math.round((avg - 11.1) * 10) / 10 };
+      }).sort((a, b) => b.pesoPct - a.pesoPct);
+
+      const pesos2C = structNames.map((nombre, k) => {
+        const pct = Math.round(w2C[k] * 1000) / 10;
+        return { nombre, pesoPct: pct, deltaVsInit: Math.round((pct - 20.0) * 10) / 10 };
+      }).sort((a, b) => b.pesoPct - a.pesoPct);
+
+      const pesosSig = sigNames.map((nombre, k) => ({
+        nombre,
+        pesoPct: Math.round(wSig[k] * 1000) / 10
+      })).sort((a, b) => b.pesoPct - a.pesoPct);
+
+      // Formatear Los 8 Números de Platino
+      const topScore = finalPred.top8.length ? finalPred.top8[0].score : -10;
+      const minScore = finalPred.top8.length ? finalPred.top8[finalPred.top8.length - 1].score : -12;
+      const spanScore = Math.max(0.15, topScore - minScore);
+
+      const items = finalPred.top8.map((rec, idx) => {
+        const rel = (rec.score - minScore) / spanScore;
+        const scorePct = Math.min(98.9, Math.max(62.0, Math.round((70 + rel * 24 + (rec.prob2C * 100 - 1) * 6) * 10) / 10));
+        const nivel = scorePct >= 90 ? 'Platino Maestro 💠💠💠'
+          : (scorePct >= 80 ? 'Platino Calibrado 💠💠' : 'Platino Sólido 💠');
+        const sigObj = topSignos[idx % topSignos.length] || { signo: 'Aries', probPct: 8.3 };
+
+        // Identificar el motor de estructura 2C con mayor contribución en este boleto
+        let bestK2 = 0, bestV2 = -1;
+        for (let k = 0; k < K_2C; k++) {
+          const contrib = w2C[k] * pExp2C[k][rec.p34];
+          if (contrib > bestV2) { bestV2 = contrib; bestK2 = k; }
+        }
+        const motorDom = rec.t2Hit > 0 ? `🔥 2ª Terna (${rec.t2Hit}x)`
+          : (rec.t1Hit > 0 ? `🌟 1ª Terna (${rec.t1Hit}x)` : `🧠 ${structNames[bestK2]}`);
+
+        const prob2CPct = Math.round(rec.prob2C * 10000) / 100;
+        const lift2C = Math.round(rec.prob2C * 10000) / 100; // 1.00% = azar (100% rel)
+        const lift2CRel = Math.round(rec.prob2C * 10000);
+        const posRelPct = Math.round(rec.probPosAvg * 1000); // 100% = azar
+        const p34Str = pad(rec.p34, 2);
+
+        return {
+          rank: idx + 1,
+          numero: rec.num,
+          score: scorePct,
+          nivel,
+          signo: sigObj.signo,
+          signoProbPct: sigObj.probPct,
+          prob2CPct,
+          lift2CRel,
+          posRelPct,
+          motorDom,
+          t1Hit: rec.t1Hit,
+          t2Hit: rec.t2Hit,
+          fundamentacion: `Terminal *${p34Str} con prob. calibrada ${prob2CPct}% (${lift2CRel}% vs azar) · Fuerza posicional online ${posRelPct}% · Motor líder: ${structNames[bestK2]} (${Math.round(w2C[bestK2]*100)}% peso).`
+        };
+      });
+
+      const llAzarPos = Math.log(10) * 4;
+      const llAzar2C = Math.log(100);
+      const llAzarSig = Math.log(12);
+      const nRec = Math.max(1, recStats.n);
+
+      const calibracion = {
+        deltaLLPosAll: Math.round(((llAzarPos - llPosAll / Math.max(1, nLLAll)) * 1000) * 100) / 100,
+        deltaLL2CAll: Math.round(((llAzar2C - ll2CAll / Math.max(1, nLLAll)) * 1000) * 100) / 100,
+        deltaLLPosRec: Math.round(((llAzarPos - llPosRec / Math.max(1, nLLRec)) * 1000) * 100) / 100,
+        deltaLL2CRec: Math.round(((llAzar2C - ll2CRec / Math.max(1, nLLRec)) * 1000) * 100) / 100,
+        deltaLLSigAll: Math.round(((llAzarSig - llSigAll / Math.max(1, nSigLLAll)) * 1000) * 100) / 100
+      };
+
+      const aciertos = {
+        ventana: recStats.n,
+        h4: recStats.h4,
+        pct4: Math.round((recStats.h4 / nRec) * 10000) / 100,
+        h3: recStats.h3,
+        pct3: Math.round((recStats.h3 / nRec) * 10000) / 100,
+        h2: recStats.h2,
+        pct2: Math.round((recStats.h2 / nRec) * 10000) / 100,
+        casi4C: recStats.near1Miss4C,
+        pctCasi4C: Math.round((recStats.near1Miss4C / nRec) * 1000) / 10,
+        mejorDigProm: Math.round((recStats.bestDigSum / nRec) * 100) / 100,
+        sigTop1Pct: Math.round((recStats.sigTop1 / nRec) * 1000) / 10,
+        sigTop4Pct: Math.round((recStats.sigTop4 / nRec) * 1000) / 10,
+        posHitPct: recStats.posHits.map(c => Math.round((c / nRec) * 1000) / 10)
+      };
+
+      const top3PosTxt = pesosPos.slice(0, 3).map(x => `${x.nombre} (${x.pesoPct}%)`).join(', ');
+      const top2StructTxt = pesos2C.slice(0, 2).map(x => `${x.nombre} (${x.pesoPct}%)`).join(' + ');
+      const minPosIdx = aciertos.posHitPct.reduce((bi, v, i, arr) => v < arr[bi] ? i : bi, 0);
+
+      return {
+        items,
+        modo: modoB10 ? 'base10' : 'numeros',
+        totalEntrenados: N,
+        terminales2CUnicas: new Set(items.map(x => x.numero.slice(2, 4))).size,
+        terminales3CUnicas: new Set(items.map(x => x.numero.slice(1, 4))).size,
+        signosTop: topSignos,
+        calibracion,
+        aciertos,
+        pesosPos,
+        pesos2C,
+        pesosSig,
+        diagnostico: `Pesos dominantes hoy → Posicional: ${top3PosTxt} · Estructura 2C: ${top2StructTxt}. Posición con más margen de ajuste: D${minPosIdx + 1} (${aciertos.posHitPct[minPosIdx]}% cobertura en bloque).`
+      };
+    },
+
+    /**
+     * ==============================================================================
      * ANÁLISIS DE RESULTADOS & UMBRALES (NÚMEROS Y DISTANCIAS BASE 10)
      * ==============================================================================
      * Replica el cuadro de analisis_resultados.py directamente en el navegador y
