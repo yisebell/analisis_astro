@@ -134,7 +134,20 @@ window.AstroAuth = (function () {
         const profile = await verifySessionWithBackend(data.session);
         currentSession = data.session;
         currentProfile = profile;
-        if (passInput) passInput.value = '';
+        if (passInput) {
+          passInput.value = '';
+          passInput.type = 'password';
+        }
+        const btnEyeReset = document.getElementById('btnToggleAuthPassword');
+        if (btnEyeReset) {
+          btnEyeReset.setAttribute('aria-pressed', 'false');
+          btnEyeReset.setAttribute('aria-label', 'Mostrar contraseña');
+          btnEyeReset.setAttribute('title', 'Mostrar contraseña');
+          const eyeOpen = btnEyeReset.querySelector('.icon-eye-open');
+          const eyeClosed = btnEyeReset.querySelector('.icon-eye-closed');
+          if (eyeOpen) eyeOpen.style.display = '';
+          if (eyeClosed) eyeClosed.style.display = 'none';
+        }
         updateUserUI(profile);
         hideAuthOverlay();
 
@@ -159,6 +172,24 @@ window.AstroAuth = (function () {
         }
       }
     });
+
+    const btnTogglePass = document.getElementById('btnToggleAuthPassword');
+    const passField = document.getElementById('authPassword');
+    if (btnTogglePass && passField && btnTogglePass.dataset.bound !== '1') {
+      btnTogglePass.dataset.bound = '1';
+      btnTogglePass.addEventListener('click', () => {
+        const showing = passField.type === 'text';
+        passField.type = showing ? 'password' : 'text';
+        btnTogglePass.setAttribute('aria-pressed', showing ? 'false' : 'true');
+        btnTogglePass.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        btnTogglePass.setAttribute('title', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        const eyeOpen = btnTogglePass.querySelector('.icon-eye-open');
+        const eyeClosed = btnTogglePass.querySelector('.icon-eye-closed');
+        if (eyeOpen) eyeOpen.style.display = showing ? '' : 'none';
+        if (eyeClosed) eyeClosed.style.display = showing ? 'none' : '';
+        passField.focus();
+      });
+    }
 
     const btnLogout = document.getElementById('btnLogout');
     if (btnLogout && btnLogout.dataset.bound !== '1') {
