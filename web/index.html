@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261216">
+  <link rel="stylesheet" href="css/styles.css?v=20261218">
   <script>
     (function() {
       try {
@@ -1833,6 +1833,47 @@
           </div>
 
           <!-- ================================================================
+               MOTOR DE CONVERGENCIA DIAMANTE — LOS 8 NÚMEROS DE DIAMANTE
+               (DÍGITOS + PAREJAS P12/P23/P34/P14 + 1ª TERNA + 2ª TERNA + COBERTURA 8/8)
+               ================================================================ -->
+          <div id="panelDiamanteEntropico" class="card-panel diamante-panel" style="margin-bottom:1.75rem;">
+            <div class="panel-header" style="flex-wrap:wrap;gap:1rem;border-bottom:1px solid rgba(56, 189, 248, 0.28);padding-bottom:0.85rem;">
+              <div class="panel-title">
+                <span style="font-size:1.45rem;">💎</span>
+                <div>
+                  <h3 style="font-size:1.25rem;font-weight:800;">Motor de Convergencia Diamante — Los 8 Números de Diamante</h3>
+                  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.15rem;">
+                    Evolución multi-escala sin fuga: integra N-gramas de <strong>dígitos</strong>, transiciones secuenciales de las <strong>4 parejas</strong> (P12, P23, P34, P14), <strong>1ª Terna (D1–D3)</strong> y <strong>2ª Terna (D2–D4)</strong> con suavizado Bayesiano, EWMA, señal cruzada Base 10 y <strong>cobertura 8/8 de terminales 2C y 3C únicos</strong>.
+                  </p>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" id="btnExportSecDiamanteTxt" class="btn-action" title="Descargar los 8 Números de Diamante en formato .txt (2 bloques de 4) y copiar al portapapeles">
+                  ⬇️ .TXT (8)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="secuencial_diamante" title="Descargar foto PNG HD de Los 8 Números de Diamante">
+                  📸 Foto Diamante
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_diamante" title="Enviar Los 8 Números de Diamante a Mis Jugadas">
+                  🎫 Enviar Diamante (8) a Mis Jugadas
+                </button>
+                <span id="badgeSecDiamanteMeta" class="badge badge-info" style="font-size:0.72rem;">8/8 Terminales Únicos</span>
+              </div>
+            </div>
+
+            <!-- Radar en tiempo real de Parejas y Ternas Secuenciales detectadas -->
+            <div id="diamanteRadarMeta" class="diamante-radar-grid" style="margin-top:0.85rem;"></div>
+
+            <!-- Panel de Backtesting Diamante (visible únicamente en simulación) -->
+            <div id="panelBacktestDiamante" style="display:none;margin-top:0.9rem;background:rgba(56, 189, 248, 0.09);border:1px solid rgba(56, 189, 248, 0.38);border-radius:var(--radius-md);padding:0.9rem 1rem;"></div>
+
+            <!-- Grid de las 8 Tarjetas Diamante -->
+            <div id="gridDiamanteEntropico" class="convergencia-grid" style="margin-top:1rem;">
+              <!-- Inyectado por JS -->
+            </div>
+          </div>
+
+          <!-- ================================================================
                SECCIÓN ADICIONAL (MODO BASE 10): FUSIÓN SECUENCIAL NORMAL × BASE 10 (8 RESULTADOS)
                ================================================================ -->
           <div id="panelSecuencialFusionB10" class="card-panel" style="display:none;margin-bottom:1.75rem;border-color:rgba(168, 85, 247, 0.55);background:radial-gradient(circle at top left, rgba(168, 85, 247, 0.13) 0%, rgba(56, 189, 248, 0.06) 50%, var(--bg-card) 85%);">
@@ -3434,13 +3475,13 @@
   <!-- Cliente oficial Supabase Auth (versión fijada) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="js/auth.js?v=20261206"></script>
-  <script src="js/engine.js?v=20261206"></script>
+  <script src="js/engine.js?v=20261218"></script>
   <script src="js/polynomial.js?v=20261206"></script>
   <script src="js/adaptive.js?v=20261206"></script>
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261217"></script>
+  <script src="js/app.js?v=20261218b"></script>
 </body>
 </html>
 

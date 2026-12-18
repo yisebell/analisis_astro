@@ -4273,6 +4273,88 @@ th.sortable-th.active-sort .sort-icon {
   border-color: #059669;
 }
 
+/* ==============================================================================
+   MOTOR DE CONVERGENCIA DIAMANTE — LOS 8 NÚMEROS DE DIAMANTE
+   ============================================================================== */
+.diamante-panel {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  background: radial-gradient(circle at top left, rgba(56, 189, 248, 0.14) 0%, rgba(129, 140, 248, 0.08) 48%, var(--bg-card) 86%) !important;
+  box-shadow: 0 14px 36px -14px rgba(56, 189, 248, 0.25);
+}
+
+[data-theme="light"] .diamante-panel {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.72) 0%, rgba(238, 242, 255, 0.65) 50%, #ffffff 100%) !important;
+  border-color: rgba(2, 132, 199, 0.42) !important;
+}
+
+.diamante-radar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.55rem;
+}
+
+.diamante-radar-pill {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  font-size: 0.73rem;
+}
+
+.diamante-radar-pill.is-terna {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(30, 27, 75, 0.36);
+}
+
+[data-theme="light"] .diamante-radar-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+[data-theme="light"] .diamante-radar-pill.is-terna {
+  background: rgba(238, 242, 255, 0.9);
+  border-color: rgba(79, 70, 229, 0.36);
+}
+
+.diamante-card {
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+
+.diamante-card.is-top1 {
+  border-color: rgba(56, 189, 248, 0.82) !important;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.22) !important;
+}
+
+.diamante-card .convergencia-rank-badge {
+  background: rgba(56, 189, 248, 0.16) !important;
+  color: #38bdf8 !important;
+  border-color: rgba(56, 189, 248, 0.48) !important;
+}
+
+[data-theme="light"] .diamante-card .convergencia-rank-badge {
+  background: rgba(224, 242, 254, 0.95) !important;
+  color: #0369a1 !important;
+  border-color: rgba(2, 132, 199, 0.45) !important;
+}
+
+.diamante-card .convergencia-number {
+  color: #38bdf8;
+}
+
+.diamante-card.is-top1 .convergencia-number {
+  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #f472b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme="light"] .diamante-card .convergencia-number {
+  color: #0284c7;
+}
+
 .predictor-hit-go {
   background: transparent;
   border: 1px solid rgba(99, 102, 241, 0.35);

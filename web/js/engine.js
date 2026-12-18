@@ -1732,6 +1732,637 @@ window.AstroEngine = (function () {
 
     /**
      * ==============================================================================
+     * MOTOR DE CONVERGENCIA DIAMANTE — LOS 8 NÚMEROS DE DIAMANTE
+     * ==============================================================================
+     * Evolución estadística multi-escala del Motor de Convergencia Entrópica:
+     *  1. N-gramas secuenciales por dígitos (L=2..7) + EWMA doble escala (corto/medio)
+     *  2. Transiciones secuenciales de las 4 parejas (P12, P23, P34, P14) en L=1 y L=2
+     *     + vecindario modular ±1 con suavizado Bayesiano (Empirical Bayes / Dirichlet)
+     *  3. Transiciones secuenciales de Primera Terna (T123 = D1D2D3) y Segunda Terna
+     *     (T234 = D2D3D4), integrando coincidencias exactas y análogos 2/3 cercanos
+     *  4. Señal Dual Base 10 (transiciones de saltos Δ por posición y pareja terminal ΔP34)
+     *  5. Cohesión estructural de orden superior (parejas + ternas) + presión JEV
+     *  6. Optimización submodular de cobertura 8/8 en terminales 2C y 3C únicos
+     *  7. Motor de signos reforzado (Markov de transiciones + Equilibrio JEV)
+     * 100% causal (sin fuga de datos respecto a targetIdx).
+     */
+    computeDiamanteEntropico: function (sorteos, targetIdx, opts) {
+      if (!Array.isArray(sorteos) || sorteos.length < 25) return null;
+      opts = opts || {};
+      targetIdx = (typeof targetIdx === 'number' && targetIdx >= 0)
+        ? Math.min(targetIdx, sorteos.length - 10)
+        : 0;
+      const total = sorteos.length;
+      const isAlreadyB10 = Boolean(opts.isBase10Series);
+      const useDualB10 = opts.useDualB10 !== false;
+
+      const normSig = (s) => String(s || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const modDist = (a, b) => {
+        const diff = Math.abs(a - b);
+        return diff <= 5 ? diff : 10 - diff;
+      };
+
+      const base = sorteos[targetIdx];
+      const baseStr = pad(base.n || 0, 4);
+      const bDigs = [
+        baseStr.charCodeAt(0) - 48,
+        baseStr.charCodeAt(1) - 48,
+        baseStr.charCodeAt(2) - 48,
+        baseStr.charCodeAt(3) - 48
+      ];
+
+      const prev1 = sorteos[targetIdx + 1];
+      const prev1Str = prev1 ? pad(prev1.n || 0, 4) : null;
+      const p1Digs = prev1Str ? [
+        prev1Str.charCodeAt(0) - 48,
+        prev1Str.charCodeAt(1) - 48,
+        prev1Str.charCodeAt(2) - 48,
+        prev1Str.charCodeAt(3) - 48
+      ] : null;
+
+      const sorteosSinFuga = targetIdx > 0 ? sorteos.slice(targetIdx) : sorteos;
+
+      // 1. Señales base causales
+      const sec = this.computePredictorSecuencial(sorteos, targetIdx, 7);
+      const distInfo = this.computeDistancias(sorteosSinFuga);
+      const matsObj = this.computeMatrices(sorteosSinFuga) || {};
+      const mat100 = (matsObj[100] || matsObj[sorteosSinFuga.length] || Object.values(matsObj)[0] || {}).matriz || [];
+      const topDists = (distInfo && distInfo.mayorProb ? distInfo.mayorProb : [])
+        .slice().sort((a, b) => b.promedio - a.promedio).map(x => x.distancia).slice(0, 2);
+
+      // 2. Patrones actuales de parejas y ternas
+      const curP12 = bDigs[0] * 10 + bDigs[1];
+      const curP23 = bDigs[1] * 10 + bDigs[2];
+      const curP34 = bDigs[2] * 10 + bDigs[3];
+      const curP14 = bDigs[0] * 10 + bDigs[3];
+      const curT123 = bDigs[0] * 100 + bDigs[1] * 10 + bDigs[2];
+      const curT234 = bDigs[1] * 100 + bDigs[2] * 10 + bDigs[3];
+
+      const prevP12 = p1Digs ? p1Digs[0] * 10 + p1Digs[1] : -1;
+      const prevP23 = p1Digs ? p1Digs[1] * 10 + p1Digs[2] : -1;
+      const prevP34 = p1Digs ? p1Digs[2] * 10 + p1Digs[3] : -1;
+      const prevP14 = p1Digs ? p1Digs[0] * 10 + p1Digs[3] : -1;
+
+      const ewmaShort = [new Float64Array(10), new Float64Array(10), new Float64Array(10), new Float64Array(10)];
+      const ewmaMed = [new Float64Array(10), new Float64Array(10), new Float64Array(10), new Float64Array(10)];
+      let sumWShort = 0;
+      let sumWMed = 0;
+
+      const c12 = new Int32Array(100);
+      const c23 = new Int32Array(100);
+      const c34 = new Int32Array(100);
+      const c14 = new Int32Array(100);
+      const c123 = new Int32Array(1000);
+      const c234 = new Int32Array(1000);
+
+      const lastSeenP12 = new Int32Array(100).fill(-1);
+      const lastSeenP34 = new Int32Array(100).fill(-1);
+
+      const transP12 = new Float64Array(100); let nTransP12 = 0; let exactP12 = 0; let exactL2P12 = 0;
+      const transP23 = new Float64Array(100); let nTransP23 = 0; let exactP23 = 0; let exactL2P23 = 0;
+      const transP34 = new Float64Array(100); let nTransP34 = 0; let exactP34 = 0; let exactL2P34 = 0;
+      const transP14 = new Float64Array(100); let nTransP14 = 0; let exactP14 = 0; let exactL2P14 = 0;
+
+      const transT123 = new Float64Array(1000); let nTransT123 = 0; let exactT123 = 0; let nearT123 = 0;
+      const transT234 = new Float64Array(1000); let nTransT234 = 0; let exactT234 = 0; let nearT234 = 0;
+
+      // Señal Dual Base 10
+      const transDeltaPos = [new Float64Array(10), new Float64Array(10), new Float64Array(10), new Float64Array(10)];
+      const nTransDeltaPos = new Float64Array(4);
+      const transDeltaP34 = new Float64Array(100); let nTransDeltaP34 = 0;
+      const curDelta = p1Digs ? [
+        (bDigs[0] - p1Digs[0] + 10) % 10,
+        (bDigs[1] - p1Digs[1] + 10) % 10,
+        (bDigs[2] - p1Digs[2] + 10) % 10,
+        (bDigs[3] - p1Digs[3] + 10) % 10
+      ] : null;
+      const curDeltaP34 = curDelta ? (curDelta[2] * 10 + curDelta[3]) : -1;
+
+      // Markov de signos
+      const curSigNorm = normSig(base.s);
+      const sigTransCounts = Object.create(null);
+      let nSigTrans = 0;
+
+      // Extracción rápida de dígitos en TypedArray
+      const histLen = total - targetIdx;
+      const digs = new Uint8Array(histLen * 4);
+      for (let k = 0; k < histLen; k++) {
+        const str = pad(sorteos[targetIdx + k].n || 0, 4);
+        digs[k * 4] = str.charCodeAt(0) - 48;
+        digs[k * 4 + 1] = str.charCodeAt(1) - 48;
+        digs[k * 4 + 2] = str.charCodeAt(2) - 48;
+        digs[k * 4 + 3] = str.charCodeAt(3) - 48;
+      }
+
+      let wS = 1.0;
+      let wM = 1.0;
+      const nHist = Math.max(1, histLen - 1);
+
+      for (let k = 0; k < histLen; k++) {
+        const o = k * 4;
+        const d0 = digs[o], d1 = digs[o + 1], d2 = digs[o + 2], d3 = digs[o + 3];
+        const p12 = d0 * 10 + d1;
+        const p23 = d1 * 10 + d2;
+        const p34 = d2 * 10 + d3;
+        const p14 = d0 * 10 + d3;
+
+        ewmaShort[0][d0] += wS; ewmaShort[1][d1] += wS; ewmaShort[2][d2] += wS; ewmaShort[3][d3] += wS;
+        ewmaMed[0][d0] += wM; ewmaMed[1][d1] += wM; ewmaMed[2][d2] += wM; ewmaMed[3][d3] += wM;
+        sumWShort += wS;
+        sumWMed += wM;
+        wS *= 0.96;
+        wM *= 0.992;
+
+        if (lastSeenP12[p12] === -1) lastSeenP12[p12] = k;
+        if (lastSeenP34[p34] === -1) lastSeenP34[p34] = k;
+
+        if (k === 0) continue; // Estrictamente causal: k >= 1 predice a k - 1 >= 0
+
+        const t123 = d0 * 100 + d1 * 10 + d2;
+        const t234 = d1 * 100 + d2 * 10 + d3;
+        c12[p12]++; c23[p23]++; c34[p34]++; c14[p14]++;
+        c123[t123]++; c234[t234]++;
+
+        const no = (k - 1) * 4;
+        const nd0 = digs[no], nd1 = digs[no + 1], nd2 = digs[no + 2], nd3 = digs[no + 3];
+        const np12 = nd0 * 10 + nd1;
+        const np23 = nd1 * 10 + nd2;
+        const np34 = nd2 * 10 + nd3;
+        const np14 = nd0 * 10 + nd3;
+        const nt123 = nd0 * 100 + nd1 * 10 + nd2;
+        const nt234 = nd1 * 100 + nd2 * 10 + nd3;
+
+        const recBoost = 0.72 + 0.56 * Math.exp(-k / 900);
+
+        const hasPrev = (k + 1) < histLen;
+        let kp12 = -1, kp23 = -1, kp34 = -1, kp14 = -1;
+        if (hasPrev) {
+          const po = (k + 1) * 4;
+          kp12 = digs[po] * 10 + digs[po + 1];
+          kp23 = digs[po + 1] * 10 + digs[po + 2];
+          kp34 = digs[po + 2] * 10 + digs[po + 3];
+          kp14 = digs[po] * 10 + digs[po + 3];
+        }
+
+        // Transiciones de las 4 parejas (exactas L=1, L=2 y vecindario ±1)
+        if (p12 === curP12) {
+          let w = recBoost;
+          exactP12++;
+          if (hasPrev && prevP12 >= 0 && kp12 === prevP12) { w *= 3.0; exactL2P12++; }
+          transP12[np12] += w; nTransP12 += w;
+        } else if ((modDist(d0, bDigs[0]) + modDist(d1, bDigs[1])) === 1) {
+          const w = 0.12 * recBoost;
+          transP12[np12] += w; nTransP12 += w;
+        }
+
+        if (p23 === curP23) {
+          let w = recBoost;
+          exactP23++;
+          if (hasPrev && prevP23 >= 0 && kp23 === prevP23) { w *= 3.0; exactL2P23++; }
+          transP23[np23] += w; nTransP23 += w;
+        } else if ((modDist(d1, bDigs[1]) + modDist(d2, bDigs[2])) === 1) {
+          const w = 0.12 * recBoost;
+          transP23[np23] += w; nTransP23 += w;
+        }
+
+        if (p34 === curP34) {
+          let w = recBoost;
+          exactP34++;
+          if (hasPrev && prevP34 >= 0 && kp34 === prevP34) { w *= 3.0; exactL2P34++; }
+          transP34[np34] += w; nTransP34 += w;
+        } else if ((modDist(d2, bDigs[2]) + modDist(d3, bDigs[3])) === 1) {
+          const w = 0.12 * recBoost;
+          transP34[np34] += w; nTransP34 += w;
+        }
+
+        if (p14 === curP14) {
+          let w = recBoost;
+          exactP14++;
+          if (hasPrev && prevP14 >= 0 && kp14 === prevP14) { w *= 3.0; exactL2P14++; }
+          transP14[np14] += w; nTransP14 += w;
+        } else if ((modDist(d0, bDigs[0]) + modDist(d3, bDigs[3])) === 1) {
+          const w = 0.12 * recBoost;
+          transP14[np14] += w; nTransP14 += w;
+        }
+
+        // Transiciones Primera Terna (T123 = D1D2D3)
+        if (t123 === curT123) {
+          const w = 1.6 * recBoost;
+          exactT123++;
+          transT123[nt123] += w; nTransT123 += w;
+        } else {
+          const m0 = (d0 === bDigs[0]) ? 1 : 0;
+          const m1 = (d1 === bDigs[1]) ? 1 : 0;
+          const m2 = (d2 === bDigs[2]) ? 1 : 0;
+          if (m0 + m1 + m2 === 2) {
+            const diffOther = !m0 ? modDist(d0, bDigs[0]) : (!m1 ? modDist(d1, bDigs[1]) : modDist(d2, bDigs[2]));
+            if (diffOther <= 2) {
+              const w = (diffOther === 1 ? 0.22 : 0.09) * recBoost;
+              nearT123++;
+              transT123[nt123] += w; nTransT123 += w;
+            }
+          }
+        }
+
+        // Transiciones Segunda Terna (T234 = D2D3D4)
+        if (t234 === curT234) {
+          const w = 1.6 * recBoost;
+          exactT234++;
+          transT234[nt234] += w; nTransT234 += w;
+        } else {
+          const m1 = (d1 === bDigs[1]) ? 1 : 0;
+          const m2 = (d2 === bDigs[2]) ? 1 : 0;
+          const m3 = (d3 === bDigs[3]) ? 1 : 0;
+          if (m1 + m2 + m3 === 2) {
+            const diffOther = !m1 ? modDist(d1, bDigs[1]) : (!m2 ? modDist(d2, bDigs[2]) : modDist(d3, bDigs[3]));
+            if (diffOther <= 2) {
+              const w = (diffOther === 1 ? 0.22 : 0.09) * recBoost;
+              nearT234++;
+              transT234[nt234] += w; nTransT234 += w;
+            }
+          }
+        }
+
+        // Señal Dual Base 10 (transición de saltos Δ)
+        if (useDualB10 && !isAlreadyB10 && hasPrev && curDelta) {
+          const po = (k + 1) * 4;
+          const delK0 = (d0 - digs[po] + 10) % 10;
+          const delK1 = (d1 - digs[po + 1] + 10) % 10;
+          const delK2 = (d2 - digs[po + 2] + 10) % 10;
+          const delK3 = (d3 - digs[po + 3] + 10) % 10;
+
+          const delNext0 = (nd0 - d0 + 10) % 10;
+          const delNext1 = (nd1 - d1 + 10) % 10;
+          const delNext2 = (nd2 - d2 + 10) % 10;
+          const delNext3 = (nd3 - d3 + 10) % 10;
+
+          if (delK0 === curDelta[0]) { transDeltaPos[0][delNext0] += recBoost; nTransDeltaPos[0] += recBoost; }
+          if (delK1 === curDelta[1]) { transDeltaPos[1][delNext1] += recBoost; nTransDeltaPos[1] += recBoost; }
+          if (delK2 === curDelta[2]) { transDeltaPos[2][delNext2] += recBoost; nTransDeltaPos[2] += recBoost; }
+          if (delK3 === curDelta[3]) { transDeltaPos[3][delNext3] += recBoost; nTransDeltaPos[3] += recBoost; }
+
+          const delKP34 = delK2 * 10 + delK3;
+          if (delKP34 === curDeltaP34) {
+            const delNextP34 = delNext2 * 10 + delNext3;
+            transDeltaP34[delNextP34] += recBoost;
+            nTransDeltaP34 += recBoost;
+          }
+        }
+
+        // Transición Markov de Signos
+        if (curSigNorm && normSig(sorteos[targetIdx + k].s) === curSigNorm) {
+          const ns = normSig(sorteos[targetIdx + k - 1].s);
+          if (ns) {
+            sigTransCounts[ns] = (sigTransCounts[ns] || 0) + recBoost;
+            nSigTrans += recBoost;
+          }
+        }
+      }
+
+      // 3. Distribuciones Bayesianas (Dirichlet shrinkage)
+      const alphaPar = 35;
+      const probP12 = new Float64Array(100);
+      const probP23 = new Float64Array(100);
+      const probP34 = new Float64Array(100);
+      const probP14 = new Float64Array(100);
+      for (let i = 0; i < 100; i++) {
+        const m12 = (c12[i] + 1) / (nHist + 100);
+        const m23 = (c23[i] + 1) / (nHist + 100);
+        const m34 = (c34[i] + 1) / (nHist + 100);
+        const m14 = (c14[i] + 1) / (nHist + 100);
+        probP12[i] = (transP12[i] + alphaPar * m12) / (nTransP12 + alphaPar);
+        probP23[i] = (transP23[i] + alphaPar * m23) / (nTransP23 + alphaPar);
+        probP34[i] = (transP34[i] + alphaPar * m34) / (nTransP34 + alphaPar);
+        probP14[i] = (transP14[i] + alphaPar * m14) / (nTransP14 + alphaPar);
+      }
+
+      const probDualP34 = new Float64Array(100);
+      if (useDualB10 && !isAlreadyB10 && nTransDeltaP34 > 0) {
+        const alphaDP = 40;
+        for (let d2 = 0; d2 < 10; d2++) {
+          for (let d3 = 0; d3 < 10; d3++) {
+            const del2 = (d2 - bDigs[2] + 10) % 10;
+            const del3 = (d3 - bDigs[3] + 10) % 10;
+            probDualP34[d2 * 10 + d3] = (transDeltaP34[del2 * 10 + del3] + alphaDP * 0.01) / (nTransDeltaP34 + alphaDP);
+          }
+        }
+      } else {
+        probDualP34.fill(0.01);
+      }
+
+      const alphaTerna = 45;
+      const probT123 = new Float64Array(1000);
+      const probT234 = new Float64Array(1000);
+      for (let i = 0; i < 1000; i++) {
+        const m123 = (c123[i] + 0.5) / (nHist + 500);
+        const m234 = (c234[i] + 0.5) / (nHist + 500);
+        probT123[i] = (transT123[i] + alphaTerna * m123) / (nTransT123 + alphaTerna);
+        probT234[i] = (transT234[i] + alphaTerna * m234) / (nTransT234 + alphaTerna);
+      }
+
+      // Marginales proyectadas desde Parejas y Ternas hacia cada dígito
+      const margPar = [new Float64Array(10), new Float64Array(10), new Float64Array(10), new Float64Array(10)];
+      for (let a = 0; a < 10; a++) {
+        for (let b = 0; b < 10; b++) {
+          const idx = a * 10 + b;
+          margPar[0][a] += probP12[idx] * 0.5 + probP14[idx] * 0.5;
+          margPar[1][b] += probP12[idx] * 0.5;
+          margPar[1][a] += probP23[idx] * 0.5;
+          margPar[2][b] += probP23[idx] * 0.5;
+          margPar[2][a] += probP34[idx] * 0.5;
+          margPar[3][b] += probP34[idx] * 0.5 + probP14[idx] * 0.5;
+        }
+      }
+
+      const margTerna = [new Float64Array(10), new Float64Array(10), new Float64Array(10), new Float64Array(10)];
+      for (let i = 0; i < 1000; i++) {
+        const a = Math.floor(i / 100);
+        const b = Math.floor((i % 100) / 10);
+        const c = i % 10;
+        const p1 = probT123[i];
+        const p2 = probT234[i];
+        margTerna[0][a] += p1;
+        margTerna[1][b] += (p1 + p2) * 0.5;
+        margTerna[2][c] += p1 * 0.5;
+        margTerna[2][b] += p2 * 0.5;
+        margTerna[3][c] += p2;
+      }
+
+      // 4. Score posicional unificado
+      const posProb = [];
+      const scoresPos = [[], [], [], []];
+      for (let p = 0; p < 4; p++) {
+        const colPct = 'pct' + (p + 1);
+        const posSec = sec ? sec.posiciones[p] : null;
+        const rawArr = new Float64Array(10);
+        let sumRaw = 0;
+
+        for (let d = 0; d < 10; d++) {
+          const secItem = posSec ? (posSec.ranking.find(x => x.digit === d) || { pct: 10 }) : { pct: 10 };
+          const matPct = (mat100[d] && mat100[d][colPct]) ? mat100[d][colPct] : 10;
+          const ewS = (ewmaShort[p][d] / (sumWShort || 1)) * 100;
+          const ewM = (ewmaMed[p][d] / (sumWMed || 1)) * 100;
+          const distR = modDist(d, bDigs[p]);
+          const distBonus = topDists.includes(distR) ? 8 : 0;
+
+          const parPct = margPar[p][d] * 100;
+          const terPct = margTerna[p][d] * 100;
+
+          let dualB10Pct = 10;
+          if (useDualB10 && !isAlreadyB10 && nTransDeltaPos[p] > 0) {
+            const del = (d - bDigs[p] + 10) % 10;
+            dualB10Pct = ((transDeltaPos[p][del] + 20 * 0.1) / (nTransDeltaPos[p] + 20)) * 100;
+          }
+
+          const sc = (secItem.pct * 0.30) +
+            (parPct * 0.22) +
+            (terPct * 0.18) +
+            (ewS * 0.10) +
+            (ewM * 0.08) +
+            (matPct * 0.06) +
+            (dualB10Pct * 0.06) +
+            distBonus;
+
+          rawArr[d] = Math.max(0.5, sc);
+          sumRaw += rawArr[d];
+          scoresPos[p].push({ digit: d, score: sc, secPct: secItem.pct, parPct, terPct, distReal: distR });
+        }
+        const normP = new Float64Array(10);
+        for (let d = 0; d < 10; d++) normP[d] = rawArr[d] / (sumRaw || 1);
+        posProb.push(normP);
+        scoresPos[p].sort((a, b) => b.score - a.score);
+      }
+
+      // 5. Espacio de candidatos ampliado (Dígitos + Parejas P12/P34 + 1ª Terna T123 + 2ª Terna T234)
+      const candSet = new Set();
+      const top4Pos = scoresPos.map(list => list.slice(0, 4).map(x => x.digit));
+      for (let i0 = 0; i0 < top4Pos[0].length; i0++) {
+        for (let i1 = 0; i1 < top4Pos[1].length; i1++) {
+          for (let i2 = 0; i2 < top4Pos[2].length; i2++) {
+            for (let i3 = 0; i3 < top4Pos[3].length; i3++) {
+              candSet.add(`${top4Pos[0][i0]}${top4Pos[1][i1]}${top4Pos[2][i2]}${top4Pos[3][i3]}`);
+            }
+          }
+        }
+      }
+
+      const topP12List = Array.from({ length: 100 }, (_, i) => i).sort((a, b) => probP12[b] - probP12[a]);
+      const topP23List = Array.from({ length: 100 }, (_, i) => i).sort((a, b) => probP23[b] - probP23[a]);
+      const topP34List = Array.from({ length: 100 }, (_, i) => i)
+        .sort((a, b) => (probP34[b] * 0.75 + probDualP34[b] * 0.25) - (probP34[a] * 0.75 + probDualP34[a] * 0.25));
+      const topP14List = Array.from({ length: 100 }, (_, i) => i).sort((a, b) => probP14[b] - probP14[a]);
+
+      for (let i = 0; i < 6; i++) {
+        const s12 = pad(topP12List[i], 2);
+        for (let j = 0; j < 14; j++) {
+          candSet.add(s12 + pad(topP34List[j], 2));
+        }
+      }
+
+      const topT123List = Array.from({ length: 1000 }, (_, i) => i).sort((a, b) => probT123[b] - probT123[a]);
+      for (let i = 0; i < 10; i++) {
+        const st1 = pad(topT123List[i], 3);
+        for (let k = 0; k < 3; k++) candSet.add(st1 + top4Pos[3][k]);
+      }
+
+      const topT234List = Array.from({ length: 1000 }, (_, i) => i).sort((a, b) => probT234[b] - probT234[a]);
+      for (let i = 0; i < 14; i++) {
+        const st2 = pad(topT234List[i], 3);
+        for (let k = 0; k < 3; k++) candSet.add(top4Pos[0][k] + st2);
+      }
+
+      // Signos: combinar JEV + Markov de transiciones de signos
+      const jevSignos = typeof this.computePronosticosJEVSignos === 'function'
+        ? this.computePronosticosJEVSignos(sorteosSinFuga)
+        : [];
+      const signoScores = (jevSignos || []).map(item => {
+        const sn = normSig(item.signo);
+        const pMarkov = ((sigTransCounts[sn] || 0) + 18 * (1 / 12)) / (nSigTrans + 18);
+        const scJev = (item.scoreJEV || 50) / 100;
+        return {
+          signo: item.signo,
+          score: scJev * 0.55 + (pMarkov * 12) * 0.45,
+          markovPct: Math.round(pMarkov * 1000) / 10
+        };
+      }).sort((a, b) => b.score - a.score);
+      const topSignos = signoScores.length ? signoScores.slice(0, 4) : [{ signo: 'Aries', score: 1, markovPct: 8.3 }];
+
+      // 6. Evaluación de energía Diamante para todos los candidatos
+      const expPar = Math.max(1, nHist / 100);
+      const expTerna = Math.max(1, nHist / 1000);
+      const scored = [];
+
+      candSet.forEach((numStr) => {
+        const d0 = numStr.charCodeAt(0) - 48;
+        const d1 = numStr.charCodeAt(1) - 48;
+        const d2 = numStr.charCodeAt(2) - 48;
+        const d3 = numStr.charCodeAt(3) - 48;
+
+        const p12 = d0 * 10 + d1;
+        const p23 = d1 * 10 + d2;
+        const p34 = d2 * 10 + d3;
+        const p14 = d0 * 10 + d3;
+        const t123 = d0 * 100 + d1 * 10 + d2;
+        const t234 = d1 * 100 + d2 * 10 + d3;
+
+        const r14 = (c14[p14] + 3) / (expPar + 3);
+        const r12 = (c12[p12] + 3) / (expPar + 3);
+        const r23 = (c23[p23] + 3) / (expPar + 3);
+        const r34 = (c34[p34] + 3) / (expPar + 3);
+        const cohesionPar = (r14 * 1.45 + r34 * 1.45 + r12 * 1.15 + r23 * 0.75) / 4.8;
+
+        const r123 = (c123[t123] + 2.5) / (expTerna + 2.5);
+        const r234 = (c234[t234] + 2.5) / (expTerna + 2.5);
+        const cohesionTerna = (r123 * 0.45 + r234 * 0.55);
+
+        const liftP12 = probP12[p12] * 100;
+        const liftP23 = probP23[p23] * 100;
+        const liftP34 = (probP34[p34] * 0.78 + probDualP34[p34] * 0.22) * 100;
+        const liftP14 = probP14[p14] * 100;
+        const liftParejas = (liftP34 * 1.55 + liftP12 * 1.15 + liftP14 * 1.15 + liftP23 * 0.75) / 4.6;
+
+        const liftT123 = probT123[t123] * 1000;
+        const liftT234 = probT234[t234] * 1000;
+        const liftTernas = (liftT234 * 0.58 + liftT123 * 0.42);
+
+        const liftPos = (posProb[0][d0] + posProb[1][d1] + posProb[2][d2] + posProb[3][d3]) * 2.5;
+        const atraso34 = lastSeenP34[p34] === -1 ? 150 : lastSeenP34[p34];
+        const jevBonus34 = Math.min(0.18, (atraso34 / 100) * 0.05);
+
+        const rawEnergy = (
+          liftPos * 0.34 +
+          liftParejas * 0.24 +
+          liftTernas * 0.20 +
+          cohesionPar * 0.12 +
+          cohesionTerna * 0.06 +
+          jevBonus34
+        );
+
+        // Etiqueta del motor dominante para transparencia en la tarjeta
+        let origenDominante = '💎 Convergencia Multi-Nivel';
+        if (liftT234 >= 1.25 && liftT234 >= liftT123 && liftT234 >= liftP34) {
+          origenDominante = '🔥 2ª Terna (D2–D4)';
+        } else if (liftT123 >= 1.25 && liftT123 >= liftP34) {
+          origenDominante = '🌟 1ª Terna (D1–D3)';
+        } else if (liftP34 >= 1.22) {
+          origenDominante = '⚡ Pareja Terminal (P34)';
+        } else if (liftP12 >= 1.20 || liftP14 >= 1.20) {
+          origenDominante = '🔗 Parejas P12 / D1–D4';
+        }
+
+        scored.push({
+          numero: numStr,
+          p34,
+          t234,
+          p12,
+          d0, d1, d2, d3,
+          rawEnergy,
+          liftPos,
+          liftParejas,
+          liftTernas,
+          liftP12: Math.round(liftP12 * 100),
+          liftP34: Math.round(liftP34 * 100),
+          liftP14: Math.round(liftP14 * 100),
+          liftT123: Math.round(liftT123 * 100),
+          liftT234: Math.round(liftT234 * 100),
+          cohesionScore: Math.round(((cohesionPar * 0.65 + cohesionTerna * 0.35)) * 100) / 100,
+          r14: Math.round(r14 * 100),
+          r12: Math.round(r12 * 100),
+          r34: Math.round(r34 * 100),
+          atraso34,
+          origenDominante
+        });
+      });
+
+      scored.sort((a, b) => b.rawEnergy - a.rawEnergy);
+      const maxEnergy = scored.length ? scored[0].rawEnergy : 1;
+
+      // 7. Selección Submodular Diversificada (8/8 terminales 2C únicos y 8/8 ternas 3C únicas)
+      const selected = [];
+      const used2C = new Set();
+      const used3C = new Set();
+      const usedP12 = new Map();
+
+      for (let slot = 0; slot < 8; slot++) {
+        let bestIdx = -1;
+        let bestVal = -1e9;
+        const limitCheck = Math.min(scored.length, 240);
+        for (let i = 0; i < limitCheck; i++) {
+          const c = scored[i];
+          if (!c || c._picked) continue;
+          if (used3C.has(c.t234) || used2C.has(c.p34)) continue;
+          const cnt12 = usedP12.get(c.p12) || 0;
+          const penP12 = cnt12 > 0 ? Math.pow(0.95, cnt12) : 1.0;
+          const val = c.rawEnergy * penP12;
+          if (val > bestVal) {
+            bestVal = val;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx === -1) break;
+        const pick = scored[bestIdx];
+        pick._picked = true;
+        used3C.add(pick.t234);
+        used2C.add(pick.p34);
+        usedP12.set(pick.p12, (usedP12.get(pick.p12) || 0) + 1);
+
+        // Escalar score visual en 60–98.8% preservando el orden real
+        const rel = maxEnergy > 0 ? (pick.rawEnergy / maxEnergy) : 1;
+        const scorePct = Math.min(98.8, Math.max(58.0, Math.round((56 + rel * 36 + Math.min(6.8, (pick.rawEnergy - 1) * 8)) * 10) / 10));
+        const nivel = scorePct >= 86 ? 'Diamante Puro 💎💎💎'
+          : (scorePct >= 78 ? 'Diamante Alto 💎💎' : 'Diamante Sólido 💎');
+
+        const signoObj = topSignos[slot % topSignos.length];
+        const t1Str = pick.numero.slice(0, 3);
+        const t2Str = pick.numero.slice(1, 4);
+        const p34Str = pick.numero.slice(2, 4);
+
+        selected.push({
+          rank: slot + 1,
+          numero: pick.numero,
+          score: scorePct,
+          nivel,
+          signo: signoObj.signo,
+          origenDominante: pick.origenDominante,
+          cohesionScore: pick.cohesionScore,
+          liftP12: pick.liftP12,
+          liftP34: pick.liftP34,
+          liftP14: pick.liftP14,
+          liftT123: pick.liftT123,
+          liftT234: pick.liftT234,
+          r14: pick.r14,
+          r12: pick.r12,
+          r34: pick.r34,
+          atraso34: pick.atraso34,
+          fundamentacion: `2ª Terna *${t2Str} (${pick.liftT234}% rel.) · 1ª Terna ${t1Str}* (${pick.liftT123}% rel.) · Pareja terminal *${p34Str} (${pick.liftP34}% rel., atraso ${pick.atraso34}s) · Cohesión ${pick.cohesionScore}x.`
+        });
+      }
+
+      return {
+        items: selected,
+        baseNum: baseStr,
+        baseFecha: base.f || '',
+        baseSigno: base.s || '',
+        terminales2CUnicas: used2C.size,
+        terminales3CUnicas: used3C.size,
+        signosTop: topSignos,
+        telemetria: {
+          parejas: {
+            p12: { actual: pad(curP12, 2), exactas: exactP12, exactasL2: exactL2P12, top: topP12List.slice(0, 3).map(v => pad(v, 2)) },
+            p23: { actual: pad(curP23, 2), exactas: exactP23, exactasL2: exactL2P23, top: topP23List.slice(0, 3).map(v => pad(v, 2)) },
+            p34: { actual: pad(curP34, 2), exactas: exactP34, exactasL2: exactL2P34, top: topP34List.slice(0, 3).map(v => pad(v, 2)) },
+            p14: { actual: pad(curP14, 2), exactas: exactP14, exactasL2: exactL2P14, top: topP14List.slice(0, 3).map(v => pad(v, 2)) }
+          },
+          ternas: {
+            t123: { actual: pad(curT123, 3), exactas: exactT123, analogos: nearT123, top: topT123List.slice(0, 3).map(v => pad(v, 3)) },
+            t234: { actual: pad(curT234, 3), exactas: exactT234, analogos: nearT234, top: topT234List.slice(0, 3).map(v => pad(v, 3)) }
+          }
+        }
+      };
+    },
+
+    /**
+     * ==============================================================================
      * ANÁLISIS DE RESULTADOS & UMBRALES (NÚMEROS Y DISTANCIAS BASE 10)
      * ==============================================================================
      * Replica el cuadro de analisis_resultados.py directamente en el navegador y
