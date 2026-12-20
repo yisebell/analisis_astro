@@ -4628,6 +4628,25 @@ th.sortable-th.active-sort .sort-icon {
   color: #059669;
 }
 
+.diamante-card.is-bt-hit,
+.platino-card.is-bt-hit {
+  border-color: rgba(16, 185, 129, 0.85) !important;
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.25) !important;
+}
+
+.platino-card .convergencia-digit-hit {
+  color: #fbbf24;
+  -webkit-text-fill-color: #fbbf24;
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+  border-bottom: 2px solid #fbbf24;
+}
+
+[data-theme="light"] .platino-card .convergencia-digit-hit {
+  color: #d97706;
+  -webkit-text-fill-color: #d97706;
+  border-bottom-color: #d97706;
+}
+
 /* ==============================================================================
    PANEL NÚMEROS ALTA PROBABILIDAD (ENCIMA DE MIS JUGADAS) Y MÁS JUGADOS
    ============================================================================== */

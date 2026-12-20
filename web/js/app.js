@@ -5380,16 +5380,21 @@
           const esAciertoClave = ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C);
           const numeroHtml = btConvActivo
             ? proj.numero.split('').map((ch, p) =>
-                ch === numRealConv[p] ? `<span class="bt-digit-hit">${ch}</span>` : ch
+                ch === numRealConv[p]
+                  ? `<span class="convergencia-digit-hit" title="Dígito acertado en posición D${p + 1}">${ch}</span>`
+                  : ch
               ).join('')
             : proj.numero;
 
           const btStripHtml = ev ? `
-            <div class="convergencia-bt-strip ${ev.acierto4C ? 'is-pleno' : (ev.acierto3C || ev.acierto2C ? 'is-premio' : '')}">
-              <span class="convergencia-bt-label">
-                ${ev.acierto4C ? '🏆 ¡PLENO 4C!' : (ev.acierto3C ? '🎯 3C Fin' : (ev.acierto2C ? '✨ 2C Fin' : `Real: ${numRealConv}`))}
-              </span>
-              <span class="convergencia-bt-meta">${ev.digitosAcertados}/4 dig.${ev.aciertoSigno ? ' · Signo ✓' : ''}</span>
+            <div class="convergencia-bt-strip ${esAciertoClave ? 'is-hit' : ''}">
+              <span>Real: <strong>${numRealConv}</strong></span>
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                ${ev.acierto4C ? '<span class="badge badge-success" style="font-size:0.68rem;padding:0.12rem 0.45rem;">🏆 ¡PLENO 4C!</span>' : ''}
+                ${!ev.acierto4C && ev.acierto3C ? '<span class="badge badge-success" style="font-size:0.68rem;padding:0.12rem 0.45rem;">🎯 3C Fin ✓</span>' : ''}
+                ${!ev.acierto4C && !ev.acierto3C && ev.acierto2C ? '<span class="badge badge-info" style="font-size:0.68rem;padding:0.12rem 0.45rem;">✨ 2C Fin ✓</span>' : ''}
+                <span class="badge ${ev.digitosAcertados >= 2 ? 'badge-warning' : 'badge-secondary'}" style="font-size:0.68rem;padding:0.12rem 0.45rem;">${ev.digitosAcertados}/4 dig.${ev.aciertoSigno ? ' · Signo ✓' : ''}</span>
+              </div>
             </div>
           ` : '';
 
@@ -5615,16 +5620,21 @@
           const esAciertoClave = ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C);
           const numeroHtml = btConvActivo
             ? proj.numero.split('').map((ch, p) =>
-                ch === numRealConv[p] ? `<span class="bt-digit-hit">${ch}</span>` : ch
+                ch === numRealConv[p]
+                  ? `<span class="convergencia-digit-hit" title="Dígito acertado en posición D${p + 1}">${ch}</span>`
+                  : ch
               ).join('')
             : proj.numero;
 
           const btStripHtml = ev ? `
-            <div class="convergencia-bt-strip ${ev.acierto4C ? 'is-pleno' : (ev.acierto3C || ev.acierto2C ? 'is-premio' : '')}">
-              <span class="convergencia-bt-label">
-                ${ev.acierto4C ? '🏆 ¡PLENO 4C!' : (ev.acierto3C ? '🎯 3C Fin' : (ev.acierto2C ? '✨ 2C Fin' : `Real: ${numRealConv}`))}
-              </span>
-              <span class="convergencia-bt-meta">${ev.digitosAcertados}/4 dig.${ev.aciertoSigno ? ' · Signo ✓' : ''}</span>
+            <div class="convergencia-bt-strip ${esAciertoClave ? 'is-hit' : ''}">
+              <span>Real: <strong>${numRealConv}</strong></span>
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                ${ev.acierto4C ? '<span class="badge badge-success" style="font-size:0.68rem;padding:0.12rem 0.45rem;">🏆 ¡PLENO 4C!</span>' : ''}
+                ${!ev.acierto4C && ev.acierto3C ? '<span class="badge badge-success" style="font-size:0.68rem;padding:0.12rem 0.45rem;">🎯 3C Fin ✓</span>' : ''}
+                ${!ev.acierto4C && !ev.acierto3C && ev.acierto2C ? '<span class="badge badge-info" style="font-size:0.68rem;padding:0.12rem 0.45rem;">✨ 2C Fin ✓</span>' : ''}
+                <span class="badge ${ev.digitosAcertados >= 2 ? 'badge-warning' : 'badge-secondary'}" style="font-size:0.68rem;padding:0.12rem 0.45rem;">${ev.digitosAcertados}/4 dig.${ev.aciertoSigno ? ' · Signo ✓' : ''}</span>
+              </div>
             </div>
           ` : '';
 
