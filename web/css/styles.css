@@ -4628,6 +4628,165 @@ th.sortable-th.active-sort .sort-icon {
   color: #059669;
 }
 
+/* ==============================================================================
+   PANEL NÚMEROS ALTA PROBABILIDAD (ENCIMA DE MIS JUGADAS) Y MÁS JUGADOS
+   ============================================================================== */
+.alta-prob-panel {
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  background: radial-gradient(circle at top left, rgba(245, 158, 11, 0.12) 0%, rgba(16, 185, 129, 0.06) 52%, var(--bg-card) 88%) !important;
+}
+
+[data-theme="light"] .alta-prob-panel {
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.65) 0%, rgba(209, 250, 229, 0.45) 55%, #ffffff 100%) !important;
+  border-color: rgba(217, 119, 6, 0.42) !important;
+}
+
+.alta-prob-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.7rem;
+  margin-top: 0.85rem;
+}
+
+.alta-prob-box {
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.alta-prob-box.is-4c {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+[data-theme="light"] .alta-prob-box {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="light"] .alta-prob-box.is-4c {
+  background: rgba(254, 243, 199, 0.65);
+  border-color: rgba(217, 119, 6, 0.45);
+}
+
+.alta-prob-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+[data-theme="light"] .alta-prob-item {
+  background: #f8fafc;
+}
+
+.alta-prob-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.alta-prob-val {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+}
+
+.alta-prob-box.is-4c .alta-prob-val {
+  color: #fbbf24;
+}
+
+[data-theme="light"] .alta-prob-val {
+  color: #0284c7;
+}
+
+[data-theme="light"] .alta-prob-box.is-4c .alta-prob-val {
+  color: #b45309;
+}
+
+.alta-prob-sources {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.jug-mas-jugados-box {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+[data-theme="light"] .jug-mas-jugados-box {
+  background: #f8fafc;
+  border-color: rgba(2, 132, 199, 0.25);
+}
+
+.jug-mas-jugados-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+
+.jug-mas-jugados-col {
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.68rem;
+}
+
+[data-theme="light"] .jug-mas-jugados-col {
+  background: #ffffff;
+}
+
+.jug-freq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.52rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.jug-freq-pill:hover {
+  background: rgba(56, 189, 248, 0.26);
+  transform: translateY(-1px);
+}
+
+.jug-freq-pill .freq-cnt {
+  font-size: 0.68rem;
+  padding: 0.05rem 0.32rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+}
+
+[data-theme="light"] .jug-freq-pill .freq-cnt {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+[data-theme="light"] .comodin-motor-toolbar {
+  background: rgba(248, 250, 252, 0.92) !important;
+}
+
 .predictor-hit-go {
   background: transparent;
   border: 1px solid rgba(99, 102, 241, 0.35);

@@ -74,6 +74,26 @@
         d3: true,
         d4: false
       },
+      diamanteComodin: {
+        cifras: {
+          d1: Math.floor(Math.random() * 10),
+          d2: Math.floor(Math.random() * 10),
+          d3: null,
+          d4: null
+        },
+        mask: { d1: true, d2: true, d3: false, d4: false },
+        showPreview: false
+      },
+      platinoComodin: {
+        cifras: {
+          d1: Math.floor(Math.random() * 10),
+          d2: Math.floor(Math.random() * 10),
+          d3: null,
+          d4: null
+        },
+        mask: { d1: true, d2: true, d3: false, d4: false },
+        showPreview: false
+      },
       rutaFichero: 'lista_numeros-3.txt',
       showPreview: false
     },
@@ -1512,7 +1532,7 @@
       }
     };
 
-    document.querySelectorAll('[data-comodin-pos]').forEach(chk => {
+    document.querySelectorAll('[data-comodin-pos]:not([data-comodin-motor])').forEach(chk => {
       const pos = chk.getAttribute('data-comodin-pos');
       if (pos && state.secuencial.randomMask && pos in state.secuencial.randomMask) {
         chk.checked = !!state.secuencial.randomMask[pos];
@@ -1524,6 +1544,81 @@
       });
     });
     actualizarLabelBtnComodin();
+
+    // Eventos Comodín para Motor Diamante y Motor Platino (C1 y C2 por defecto, cualquiera de los 4)
+    ['diamante', 'platino'].forEach(motorKey => {
+      const cap = motorKey === 'diamante' ? 'Diamante' : 'Platino';
+      const stKey = motorKey === 'diamante' ? 'diamanteComodin' : 'platinoComodin';
+      const actualizarLabelMotor = () => {
+        const txtEl = document.getElementById(`txtBtnResorteo${cap}`);
+        if (!txtEl) return;
+        const mask = (state.secuencial[stKey] && state.secuencial[stKey].mask) || { d1: true, d2: true, d3: false, d4: false };
+        const activos = [];
+        if (mask.d1) activos.push('C1');
+        if (mask.d2) activos.push('C2');
+        if (mask.d3) activos.push('C3');
+        if (mask.d4) activos.push('C4');
+        if (activos.length === 4) txtEl.textContent = '🎲 Re-sortear Todos (C1–C4)';
+        else if (activos.length > 0) txtEl.textContent = `🎲 Re-sortear ${activos.join(', ')}`;
+        else txtEl.textContent = '🎲 Re-sortear (elige C1–C4)';
+      };
+
+      document.querySelectorAll(`[data-comodin-motor="${motorKey}"][data-comodin-pos]`).forEach(chk => {
+        const pos = chk.getAttribute('data-comodin-pos');
+        if (pos && state.secuencial[stKey] && state.secuencial[stKey].mask && pos in state.secuencial[stKey].mask) {
+          chk.checked = !!state.secuencial[stKey].mask[pos];
+        }
+        chk.addEventListener('change', () => {
+          if (!pos || !state.secuencial[stKey]) return;
+          state.secuencial[stKey].mask[pos] = !!chk.checked;
+          if (!chk.checked) {
+            state.secuencial[stKey].cifras[pos] = null;
+          }
+          actualizarLabelMotor();
+          actualizarPreviewComodinMotor(motorKey);
+        });
+      });
+      actualizarLabelMotor();
+
+      const btnResorteo = document.getElementById(`btnResorteo${cap}`);
+      if (btnResorteo) {
+        btnResorteo.addEventListener('click', () => {
+          const st = state.secuencial[stKey];
+          if (!st) return;
+          const posiciones = ['d1', 'd2', 'd3', 'd4'].filter(p => st.mask[p]);
+          if (!posiciones.length) {
+            mostrarToast(`Marca al menos un dígito (C1–C4) para re-sortear el comodín ${cap}.`, 'info');
+            return;
+          }
+          const genPrev = generarComodinParaMotor(motorKey);
+          const prevMap = genPrev
+            ? { d1: parseInt(genPrev.firstDigit, 10), d2: parseInt(genPrev.d2, 10), d3: parseInt(genPrev.d3, 10), d4: parseInt(genPrev.lastDigit, 10) }
+            : st.cifras;
+          const cambiosTxt = [];
+          posiciones.forEach(pos => {
+            const prevVal = prevMap[pos];
+            let nextVal = Math.floor(Math.random() * 10);
+            if (typeof prevVal === 'number' && !isNaN(prevVal) && nextVal === prevVal) {
+              nextVal = (nextVal + 1 + Math.floor(Math.random() * 9)) % 10;
+            }
+            st.cifras[pos] = nextVal;
+            cambiosTxt.push(`${pos.toUpperCase().replace('D', 'C')}=${nextVal}`);
+          });
+          actualizarPreviewComodinMotor(motorKey);
+          const gen = generarComodinParaMotor(motorKey);
+          mostrarToast(`Comodín ${cap} (${cambiosTxt.join(', ')}) → #${gen ? gen.numEspecial : '----'}`, 'info');
+        });
+      }
+
+      const btnTogglePrev = document.getElementById(`btnTogglePreview${cap}`);
+      if (btnTogglePrev) {
+        btnTogglePrev.addEventListener('click', () => {
+          if (!state.secuencial[stKey]) return;
+          state.secuencial[stKey].showPreview = !state.secuencial[stKey].showPreview;
+          actualizarPreviewComodinMotor(motorKey);
+        });
+      }
+    });
 
     const btnGenerarRandomCifras = document.getElementById('btnGenerarRandomCifras');
     if (btnGenerarRandomCifras) {
@@ -5345,6 +5440,7 @@
             </div>
           `;
         }).join('');
+        actualizarPreviewComodinMotor('diamante');
       }
     }
 
@@ -5576,6 +5672,7 @@
             </div>
           `;
         }).join('');
+        actualizarPreviewComodinMotor('platino');
       }
     }
 
@@ -7547,48 +7644,121 @@
     mostrarToast(`Fusión Normal×Base 10 descargada (${nombre}) y copiada al portapapeles`, 'success');
   }
 
+  function generarComodinParaMotor(motorKey) {
+    const isDia = motorKey === 'diamante';
+    const data = state.calculos && (isDia ? state.calculos.diamanteSecuencial : state.calculos.platinoSecuencial);
+    if (!data || !Array.isArray(data.items) || data.items.length < 1) return null;
+
+    const mS = state.secuencial.modo || 'numeros';
+    const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n)
+      || (obtenerSorteosFiltrados()[0] && obtenerSorteosFiltrados()[0].n)
+      || '0000';
+    const top8 = data.items.slice(0, 8).map(item => ({
+      ...item,
+      numero: proyectarNumSiBase10(item.numero, bS, mS).numero
+    }));
+
+    const numBase = top8[0].numero;
+    const st = state.secuencial[isDia ? 'diamanteComodin' : 'platinoComodin'] || {
+      cifras: { d1: null, d2: null, d3: null, d4: null },
+      mask: { d1: true, d2: true, d3: false, d4: false }
+    };
+    const rc = st.cifras || {};
+    const firstDigit = (rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(numBase[0]);
+    const d2 = (rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(numBase[1]);
+    const d3 = (rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(numBase[2]);
+    const lastDigit = (rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(numBase[3]);
+    const numEspecial = `${firstDigit}${d2}${d3}${lastDigit}`;
+
+    const countsSignos = {};
+    top8.forEach(item => {
+      if (item.signo) {
+        const s = item.signo.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        countsSignos[s] = (countsSignos[s] || 0) + 1;
+      }
+    });
+    const sortedSignos = Object.keys(countsSignos).sort((a, b) => countsSignos[b] - countsSignos[a]);
+    let signoComun = sortedSignos.find(s => s !== 'LEO' && s !== 'ESCORPION');
+    if (!signoComun) signoComun = 'LIBRA';
+
+    const bloque1 = top8.slice(0, 4).map(x => `${x.numero} 1000 TODOS`).join('\n');
+    const bloque2 = top8.slice(4, 8).map(x => `${x.numero} 1000 TODOS`).join('\n');
+    const bloque3 = [
+      `${numEspecial} 500 TODOS`,
+      `${numEspecial} 500 LEO`,
+      `${numEspecial} 500 ESCORPION`,
+      `${numEspecial} 500 ${signoComun}`
+    ].join('\n');
+
+    return {
+      contenido: `${bloque1}\n\n${bloque2}\n\n${bloque3}\n`,
+      bloque3,
+      numEspecial,
+      numBase,
+      signoComun,
+      firstDigit,
+      d2,
+      d3,
+      lastDigit,
+      motorLabel: isDia ? 'Diamante' : 'Platino'
+    };
+  }
+
+  function actualizarPreviewComodinMotor(motorKey) {
+    const cap = motorKey === 'diamante' ? 'Diamante' : 'Platino';
+    const stKey = motorKey === 'diamante' ? 'diamanteComodin' : 'platinoComodin';
+    const badgeNum = document.getElementById(`badgeComodin${cap}Num`);
+    const badgeSig = document.getElementById(`badgeComodin${cap}Sig`);
+    const wrapPrev = document.getElementById(`previewComodin${cap}`);
+    const prePrev = document.getElementById(`prePreviewComodin${cap}`);
+    const txtToggle = document.getElementById(`txtTogglePreview${cap}`);
+
+    const gen = generarComodinParaMotor(motorKey);
+    if (gen) {
+      if (badgeNum) {
+        badgeNum.textContent = `#${gen.numEspecial} (Base #1: #${gen.numBase})`;
+      }
+      if (badgeSig) {
+        badgeSig.innerHTML = `Signo: ${renderSignoWithIcon(gen.signoComun, 12)}`;
+      }
+    }
+
+    const show = Boolean(state.secuencial[stKey] && state.secuencial[stKey].showPreview);
+    if (wrapPrev) wrapPrev.style.display = show ? 'block' : 'none';
+    if (txtToggle) txtToggle.textContent = show ? '▲ Ocultar Vista Previa' : '👁️ Vista Previa';
+    if (show && prePrev) {
+      prePrev.textContent = gen ? gen.bloque3 : 'Generando comodín...';
+    }
+  }
+
   function exportarDiamanteSecuencialTxt() {
-    const dia = state.calculos && state.calculos.diamanteSecuencial;
-    if (!dia || !dia.items || !dia.items.length) {
+    const gen = generarComodinParaMotor('diamante');
+    if (!gen) {
       mostrarToast('Primero calcula Los 8 Números de Diamante en Predictor Secuencial.', 'info');
       return;
     }
     const mS = state.secuencial.modo || 'numeros';
-    const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n)
-      || (obtenerSorteosFiltrados()[0] && obtenerSorteosFiltrados()[0].n)
-      || '0000';
-    const nums = dia.items.map(it => proyectarNumSiBase10(it.numero, bS, mS).numero);
-    const b1 = nums.slice(0, 4).map(n => `${n} 1000 TODOS`).join('\n');
-    const b2 = nums.slice(4, 8).map(n => `${n} 1000 TODOS`).join('\n');
-    const contenido = `${b1}\n\n${b2}\n`;
     const suf = mS === 'base10' ? '_b10' : '';
-    const nombre = descargarArchivoTexto(`secuencial_diamante8${suf}_${state.loteria}_${fechaHoyLocalISO()}.txt`, contenido);
+    const nombre = descargarArchivoTexto(`secuencial_diamante8_comodin${suf}_${state.loteria}_${fechaHoyLocalISO()}.txt`, gen.contenido);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(contenido).catch(() => {});
+      navigator.clipboard.writeText(gen.contenido).catch(() => {});
     }
-    mostrarToast(`Los 8 Números de Diamante descargados (${nombre}) y copiados al portapapeles`, 'success');
+    mostrarToast(`Los 8 de Diamante + Comodín #${gen.numEspecial} descargados (${nombre}) y copiados al portapapeles`, 'success');
   }
 
   function exportarPlatinoSecuencialTxt() {
-    const pla = state.calculos && state.calculos.platinoSecuencial;
-    if (!pla || !pla.items || !pla.items.length) {
+    const gen = generarComodinParaMotor('platino');
+    if (!gen) {
       mostrarToast('Primero calcula Los 8 Números de Platino en Predictor Secuencial.', 'info');
       return;
     }
     const mS = state.secuencial.modo || 'numeros';
-    const bS = (state.calculos.secuencialBaseSorteo && state.calculos.secuencialBaseSorteo.n)
-      || (obtenerSorteosFiltrados()[0] && obtenerSorteosFiltrados()[0].n)
-      || '0000';
-    const nums = pla.items.map(it => proyectarNumSiBase10(it.numero, bS, mS).numero);
-    const b1 = nums.slice(0, 4).map(n => `${n} 1000 TODOS`).join('\n');
-    const b2 = nums.slice(4, 8).map(n => `${n} 1000 TODOS`).join('\n');
-    const contenido = `${b1}\n\n${b2}\n`;
     const suf = mS === 'base10' ? '_b10' : '';
-    const nombre = descargarArchivoTexto(`secuencial_platino8${suf}_${state.loteria}_${fechaHoyLocalISO()}.txt`, contenido);
+    const nombre = descargarArchivoTexto(`secuencial_platino8_comodin${suf}_${state.loteria}_${fechaHoyLocalISO()}.txt`, gen.contenido);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(contenido).catch(() => {});
+      navigator.clipboard.writeText(gen.contenido).catch(() => {});
     }
-    mostrarToast(`Los 8 Números de Platino descargados (${nombre}) y copiados al portapapeles`, 'success');
+    mostrarToast(`Los 8 de Platino + Comodín #${gen.numEspecial} descargados (${nombre}) y copiados al portapapeles`, 'success');
   }
 
   // ============================================================================
@@ -9354,7 +9524,339 @@
     });
   }
 
+  const altaProbCache = { key: '', data: null, loteria: null, collapsed: false };
+
+  function calcularNumerosAltaProbabilidad(loteriaKey) {
+    if (!state.data) return null;
+    const lot = loteriaKey === 'sol' ? 'sol' : 'luna';
+    const arr = state.data[lot] || [];
+    const otra = state.data[lot === 'luna' ? 'sol' : 'luna'] || null;
+    if (!arr.length || arr.length < 40) return null;
+
+    const baseNum = String(arr[0].n || '0000').padStart(4, '0').slice(0, 4);
+    const cacheKey = `${lot}|${arr.length}|${arr[0].f}|${baseNum}`;
+    if (altaProbCache.key === cacheKey && altaProbCache.data) {
+      return altaProbCache.data;
+    }
+
+    const Engine = window.AstroEngine;
+    if (!Engine) return null;
+    const serieB10 = Engine.construirSerieBase10(arr);
+    const proy = (db10) => Engine.sumarDB10ANumero(baseNum, String(db10 || '').padStart(4, '0').slice(0, 4));
+    const norm4 = (x) => String(x || '').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+
+    // Recolectar fuentes: Predictor Secuencial, Predictor Polinómico y Predictor Mixto (Normal y Base 10)
+    const fuentes = [];
+    const addFuente = (nombre, numsRaw) => {
+      const unicos = Array.from(new Set((numsRaw || []).map(norm4).filter(n => n.length === 4)));
+      if (unicos.length) fuentes.push({ nombre, nums: unicos });
+    };
+
+    try {
+      const secN = Engine.computePredictorSecuencial(arr, 0, 7);
+      if (secN && secN.consolidado) {
+        addFuente('Secuencial (N)', [secN.consolidado.numeroEstrella, ...(secN.consolidado.alternativos || [])]);
+      }
+      const secB = Engine.computePredictorSecuencial(serieB10, 0, 7);
+      if (secB && secB.consolidado) {
+        addFuente('Secuencial (B10)', [secB.consolidado.numeroEstrella, ...(secB.consolidado.alternativos || [])].map(proy));
+      }
+      const oroN = Engine.computeConvergenciaEntropica(arr, 0) || [];
+      addFuente('Oro (N)', oroN.map(x => x.numero));
+      const oroB = Engine.computeConvergenciaEntropica(serieB10, 0) || [];
+      addFuente('Oro (B10)', oroB.map(x => proy(x.numero)));
+
+      if (typeof Engine.computeDiamanteEntropico === 'function') {
+        const diaN = Engine.computeDiamanteEntropico(arr, 0, { isBase10Series: false });
+        if (diaN && diaN.items) addFuente('Diamante (N)', diaN.items.map(x => x.numero));
+        const diaB = Engine.computeDiamanteEntropico(serieB10, 0, { isBase10Series: true });
+        if (diaB && diaB.items) addFuente('Diamante (B10)', diaB.items.map(x => proy(x.numero)));
+      }
+      if (typeof Engine.computePlatinoAutocalibrado === 'function') {
+        const plaN = Engine.computePlatinoAutocalibrado(arr, 0, { modo: 'numeros', skipBacktestTop8: true });
+        if (plaN && plaN.items) addFuente('Platino (N)', plaN.items.map(x => x.numero));
+        const plaB = Engine.computePlatinoAutocalibrado(arr, 0, { modo: 'base10', skipBacktestTop8: true });
+        if (plaB && plaB.items) addFuente('Platino (B10)', plaB.items.map(x => proy(x.numero)));
+      }
+      if (typeof Engine.computeFusionSecuencialNormalYBase10 === 'function') {
+        const fus = Engine.computeFusionSecuencialNormalYBase10(arr, 0);
+        if (fus && fus.items) addFuente('Fusión N×B10', fus.items.map(x => x.numero));
+      }
+    } catch (e) {
+      console.warn('Error evaluando Secuencial en Alta Probabilidad:', e);
+    }
+
+    try {
+      if (window.AstroPolynomial && typeof window.AstroPolynomial.evaluarVentana === 'function') {
+        const polyN = window.AstroPolynomial.evaluarVentana(arr, 0, 5, true);
+        if (polyN) {
+          const lN = (polyN.predicciones || []).map(p => p.numero);
+          if (polyN.numeroConsenso) lN.unshift(polyN.numeroConsenso);
+          addFuente('Polinómico (N)', lN);
+        }
+        const polyB = window.AstroPolynomial.evaluarVentana(serieB10, 0, 5, true);
+        if (polyB) {
+          const lB = (polyB.predicciones || []).map(p => proy(p.numero));
+          if (polyB.numeroConsenso) lB.unshift(proy(polyB.numeroConsenso));
+          addFuente('Polinómico (B10)', lB);
+        }
+      }
+    } catch (e) {
+      console.warn('Error evaluando Polinómico en Alta Probabilidad:', e);
+    }
+
+    try {
+      if (window.AstroMixto && typeof window.AstroMixto.compute === 'function') {
+        const mix = window.AstroMixto.compute(arr, { targetIdx: 0, loteria: lot, otra, signoModo: '8x_top' });
+        if (mix) {
+          addFuente('Mixto B1 (Consenso)', (mix.bloque1 || []).map(x => x.numero));
+          addFuente('Mixto B2 (B10)', (mix.bloque2 || []).map(x => x.numero));
+          addFuente('Mixto B3 (Directo)', (mix.bloque3_8x || mix.bloque3 || []).map(x => x.numero));
+        }
+      }
+    } catch (e) {
+      console.warn('Error evaluando Mixto en Alta Probabilidad:', e);
+    }
+
+    const contarPatron = (extractor) => {
+      const mapa = new Map();
+      fuentes.forEach(f => {
+        const vistosEnFuente = new Set();
+        f.nums.forEach(num => {
+          const key = extractor(num);
+          if (!mapa.has(key)) mapa.set(key, { valor: key, count: 0, totalApariciones: 0, fuentes: [], ejemplos: new Set() });
+          const rec = mapa.get(key);
+          rec.totalApariciones++;
+          rec.ejemplos.add(num);
+          if (!vistosEnFuente.has(key)) {
+            vistosEnFuente.add(key);
+            rec.count++;
+            rec.fuentes.push(f.nombre);
+          }
+        });
+      });
+      return Array.from(mapa.values())
+        .sort((a, b) => (b.count - a.count) || (b.totalApariciones - a.totalApariciones) || a.valor.localeCompare(b.valor))
+        .slice(0, 2)
+        .map(r => ({
+          valor: r.valor,
+          repeticiones: r.count,
+          totalApariciones: r.totalApariciones,
+          fuentes: r.fuentes,
+          ejemplos: Array.from(r.ejemplos).slice(0, 4)
+        }));
+    };
+
+    const resultado = {
+      loteria: lot,
+      baseNum,
+      baseFecha: arr[0].f,
+      baseSigno: arr[0].s || '',
+      totalFuentes: fuentes.length,
+      top4C: contarPatron(n => n),
+      top3CFin: contarPatron(n => n.slice(1, 4)),
+      top3CIni: contarPatron(n => n.slice(0, 3)),
+      top2CFin: contarPatron(n => n.slice(2, 4)),
+      top2CIni: contarPatron(n => n.slice(0, 2))
+    };
+
+    altaProbCache.key = cacheKey;
+    altaProbCache.data = resultado;
+    return resultado;
+  }
+
+  function renderPanelNumerosAltaProbabilidad() {
+    const panel = document.getElementById('panelNumerosAltaProbabilidad');
+    if (!panel || !state.data) return;
+
+    const lotAct = altaProbCache.loteria || (state.loteria === 'sol' ? 'sol' : 'luna');
+    const res = calcularNumerosAltaProbabilidad(lotAct);
+    if (!res) {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+
+    const renderBloque = (titulo, icono, items, tipo) => {
+      const es4C = tipo === '4c';
+      const rowsHtml = items.map((it, idx) => {
+        const displayVal = tipo === '4c' ? it.valor
+          : (tipo === '3c_fin' ? `*${it.valor}`
+            : (tipo === '3c_ini' ? `${it.valor}*`
+              : (tipo === '2c_fin' ? `**${it.valor}` : `${it.valor}**`)));
+        const numParaGuardar = es4C ? it.valor : (it.ejemplos[0] || '');
+        const clickAttr = es4C
+          ? `class="alta-prob-val pred-save-trigger" data-save-num="${it.valor}" data-save-signo="TODOS" data-save-origen="Números Alta Probabilidad (×${it.repeticiones})" title="Clic para guardar #${it.valor} en Mis Jugadas" style="cursor:pointer;"`
+          : `class="alta-prob-val"`;
+        const ejemplosHtml = (!es4C && it.ejemplos.length)
+          ? `<div style="display:flex;gap:0.25rem;flex-wrap:wrap;margin-top:0.15rem;">${it.ejemplos.map(ej => `<span class="badge badge-secondary col-mono pred-save-trigger" data-save-num="${ej}" data-save-signo="TODOS" data-save-origen="Alta Prob. ${displayVal} (×${it.repeticiones})" style="font-size:0.68rem;cursor:pointer;" title="Guardar #${ej} en Mis Jugadas">#${ej}</span>`).join('')}</div>`
+          : '';
+        return `
+          <div class="alta-prob-item">
+            <div class="alta-prob-item-top">
+              <span ${clickAttr}>${idx === 0 ? '🥇' : '🥈'} ${displayVal}</span>
+              <span class="badge ${it.repeticiones >= 3 ? 'badge-success' : 'badge-warning'} col-mono" style="font-size:0.72rem;font-weight:800;" title="Aparece en ${it.repeticiones} de ${res.totalFuentes} motores (${it.totalApariciones} menciones)">
+                ×${it.repeticiones} rep.
+              </span>
+            </div>
+            <div class="alta-prob-sources">${it.fuentes.slice(0, 5).join(' · ')}${it.fuentes.length > 5 ? ` +${it.fuentes.length - 5}` : ''}</div>
+            ${ejemplosHtml}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="alta-prob-box ${es4C ? 'is-4c' : ''}">
+          <div style="font-size:0.76rem;font-weight:800;color:var(--text-main);display:flex;align-items:center;gap:0.35rem;">
+            <span>${icono}</span> <span>${titulo}</span>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    };
+
+    const collapsed = !!altaProbCache.collapsed;
+    panel.innerHTML = `
+      <div class="panel-header" style="flex-wrap:wrap;gap:0.65rem;margin-bottom:${collapsed ? '0' : '0.2rem'};">
+        <div class="panel-title">
+          <span style="font-size:1.35rem;">🎯</span>
+          <div>
+            <h3 style="font-size:1.12rem;font-weight:800;">Números Alta Probabilidad — Top 2 Más Repetidos</h3>
+            <p style="font-size:0.77rem;color:var(--text-muted);margin-top:0.12rem;">
+              Cruza <strong>Predictor Secuencial</strong> (Estrella, Oro, Diamante, Platino, Fusión), <strong>Polinómico</strong> y <strong>Mixto</strong> en <strong>Números y Base 10</strong> (${res.totalFuentes} motores · Base #${res.baseNum} ${formatearFechaHumana(res.baseFecha)}). Clic en cualquier número para guardarlo.
+            </p>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+          <div class="segmented-control">
+            <button type="button" class="segmented-btn ${lotAct === 'luna' ? 'active' : ''}" data-altaprob-lot="luna">🌙 Astro Luna</button>
+            <button type="button" class="segmented-btn ${lotAct === 'sol' ? 'active' : ''}" data-altaprob-lot="sol">☀️ Astro Sol</button>
+          </div>
+          <button type="button" id="btnToggleAltaProbPanel" class="btn-action" style="font-size:0.74rem;padding:0.3rem 0.6rem;">
+            ${collapsed ? '▼ Mostrar' : '▲ Contraer'}
+          </button>
+        </div>
+      </div>
+      <div style="display:${collapsed ? 'none' : 'block'};">
+        <div class="alta-prob-grid">
+          ${renderBloque('4 Cifras Exactas (Top 2)', '🏆', res.top4C, '4c')}
+          ${renderBloque('3 Cifras Finales (*BCD)', '🎯', res.top3CFin, '3c_fin')}
+          ${renderBloque('3 Cifras Iniciales (ABC*)', '🔹', res.top3CIni, '3c_ini')}
+          ${renderBloque('2 Cifras Finales (**CD)', '✨', res.top2CFin, '2c_fin')}
+          ${renderBloque('2 Cifras Iniciales (AB**)', '🧭', res.top2CIni, '2c_ini')}
+        </div>
+      </div>
+    `;
+
+    panel.querySelectorAll('[data-altaprob-lot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        altaProbCache.loteria = btn.getAttribute('data-altaprob-lot') === 'sol' ? 'sol' : 'luna';
+        renderPanelNumerosAltaProbabilidad();
+      });
+    });
+    const btnTog = document.getElementById('btnToggleAltaProbPanel');
+    if (btnTog) {
+      btnTog.addEventListener('click', () => {
+        altaProbCache.collapsed = !altaProbCache.collapsed;
+        renderPanelNumerosAltaProbabilidad();
+      });
+    }
+  }
+
+  function renderResumenMasJugados(filtradas) {
+    const box = document.getElementById('jugMasJugadosResumen');
+    if (!box) return;
+    if (!Array.isArray(filtradas) || !filtradas.length) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    const contar = (fn, limit = 5) => {
+      const m = new Map();
+      filtradas.forEach(({ jugada }) => {
+        const num = String((jugada && jugada.numero) || '').padStart(4, '0').slice(0, 4);
+        if (!/^\d{4}$/.test(num)) return;
+        const k = fn(num);
+        m.set(k, (m.get(k) || 0) + 1);
+      });
+      return Array.from(m.entries())
+        .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+        .slice(0, limit);
+    };
+
+    const top3Fin = contar(n => n.slice(1, 4), 5);
+    const top3Ini = contar(n => n.slice(0, 3), 5);
+    const top2Fin = contar(n => n.slice(2, 4), 6);
+    const top2Ini = contar(n => n.slice(0, 2), 6);
+    const top1Fin = contar(n => n[3], 5);
+    const top1Ini = contar(n => n[0], 5);
+
+    // 1 cifra global (todos los dígitos del listado)
+    const digGlobal = new Map();
+    filtradas.forEach(({ jugada }) => {
+      const num = String((jugada && jugada.numero) || '').padStart(4, '0').slice(0, 4);
+      if (!/^\d{4}$/.test(num)) return;
+      for (let i = 0; i < 4; i++) {
+        digGlobal.set(num[i], (digGlobal.get(num[i]) || 0) + 1);
+      }
+    });
+    const top1Global = Array.from(digGlobal.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+    const renderPills = (entries, fmtLabel, fmtPattern) => {
+      if (!entries.length) return '<span style="font-size:0.74rem;color:var(--text-muted);">Sin datos</span>';
+      return `<div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.38rem;">${entries.map(([val, cnt]) => {
+        const pat = fmtPattern ? fmtPattern(val) : '';
+        return `<button type="button" class="jug-freq-pill" ${pat ? `data-jug-apply-pattern="${pat}" title="Clic para filtrar por ${pat} en la tabla"` : ''}><span>${fmtLabel(val)}</span><span class="freq-cnt">×${cnt}</span></button>`;
+      }).join('')}</div>`;
+    };
+
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+        <div style="font-size:0.86rem;font-weight:800;color:var(--text-main);display:flex;align-items:center;gap:0.4rem;">
+          <span>📊</span> <span>Patrones Más Jugados en este Listado (3 Cifras, 2 Cifras y 1 Cifra)</span>
+        </div>
+        <span style="font-size:0.72rem;color:var(--text-muted);">Calculado sobre las <strong>${filtradas.length}</strong> jugadas filtradas · Clic en un patrón para filtrar</span>
+      </div>
+      <div class="jug-mas-jugados-grid">
+        <div class="jug-mas-jugados-col">
+          <div style="font-size:0.73rem;font-weight:700;color:#38bdf8;">🎯 3 Cifras Finales (*BCD)</div>
+          ${renderPills(top3Fin, v => `*${v}`, v => `*${v}`)}
+          <div style="font-size:0.73rem;font-weight:700;color:#818cf8;margin-top:0.55rem;">🔹 3 Cifras Iniciales (ABC*)</div>
+          ${renderPills(top3Ini, v => `${v}*`, v => `${v}*`)}
+        </div>
+        <div class="jug-mas-jugados-col">
+          <div style="font-size:0.73rem;font-weight:700;color:#34d399;">✨ 2 Cifras Finales (**CD)</div>
+          ${renderPills(top2Fin, v => `**${v}`, v => `*${v}`)}
+          <div style="font-size:0.73rem;font-weight:700;color:#fbbf24;margin-top:0.55rem;">🧭 2 Cifras Iniciales (AB**)</div>
+          ${renderPills(top2Ini, v => `${v}**`, v => `${v}*`)}
+        </div>
+        <div class="jug-mas-jugados-col">
+          <div style="font-size:0.73rem;font-weight:700;color:#f472b6;">📍 1 Cifra — Último Dígito (***D)</div>
+          ${renderPills(top1Fin, v => `***${v}`, v => `*${v}`)}
+          <div style="font-size:0.73rem;font-weight:700;color:#c084fc;margin-top:0.55rem;">📍 1 Cifra — Primer Dígito (D***)</div>
+          ${renderPills(top1Ini, v => `${v}***`, v => `${v}*`)}
+          <div style="font-size:0.71rem;font-weight:700;color:var(--text-muted);margin-top:0.55rem;">🔢 Dígitos más repetidos (global D1–D4)</div>
+          ${renderPills(top1Global, v => `#${v}`, null)}
+        </div>
+      </div>
+    `;
+
+    box.querySelectorAll('[data-jug-apply-pattern]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pat = btn.getAttribute('data-jug-apply-pattern') || '';
+        const inp = document.getElementById('jugFiltroPatron');
+        if (inp) inp.value = pat;
+        state.jugadas.filtroPatron = pat;
+        renderMisJugadas();
+        mostrarToast(`Filtrando Mis Jugadas por patrón: ${pat}`, 'info');
+      });
+    });
+  }
+
   function renderMisJugadas() {
+    renderPanelNumerosAltaProbabilidad();
     renderPanelHistoricoResultadosActuales();
     poblarFiltroOrigenJugadas();
     actualizarIconosOrdenJugadas();
@@ -9540,6 +10042,7 @@
       }
     }
 
+    renderResumenMasJugados(filtradas);
     renderPanelExportacionJugadas();
   }
 
@@ -10620,8 +11123,29 @@
       const signoComunNorm = normalizarSignoParaCombo(gen.signoComun);
       const signosBloque = ['TODOS', 'Leo', 'Escorpion', signoComunNorm];
       return {
-        titulo: `Comodín C2-C3 #${gen.numEspecial} (Bloque de 4)`,
-        origen: `Secuencial (Comodín #${gen.numEspecial})`,
+        titulo: `Comodín Oro #${gen.numEspecial} (Bloque de 4)`,
+        origen: `Secuencial Oro (Comodín #${gen.numEspecial})`,
+        loteria: lotDef,
+        usarFechasPropias: false,
+        signoDefecto: 'SUGERIDO',
+        valorDefecto: 500,
+        items: signosBloque.map(s => ({
+          numero: gen.numEspecial,
+          signo: s,
+          fecha: hoy,
+          tag: s
+        }))
+      };
+    }
+    if (tipoBloque === 'secuencial_diamante_comodin' || tipoBloque === 'secuencial_platino_comodin') {
+      const motorKey = tipoBloque === 'secuencial_diamante_comodin' ? 'diamante' : 'platino';
+      const gen = generarComodinParaMotor(motorKey);
+      if (!gen || !gen.numEspecial) return null;
+      const signoComunNorm = normalizarSignoParaCombo(gen.signoComun);
+      const signosBloque = ['TODOS', 'Leo', 'Escorpion', signoComunNorm];
+      return {
+        titulo: `Comodín ${gen.motorLabel} #${gen.numEspecial} (Base #1: #${gen.numBase} · Bloque de 4)`,
+        origen: `Secuencial ${gen.motorLabel} (Comodín #${gen.numEspecial})`,
         loteria: lotDef,
         usarFechasPropias: false,
         signoDefecto: 'SUGERIDO',
@@ -11336,6 +11860,35 @@
           highlight: idx === 0
         })),
         filename: `${state.loteria}_comodin_${gen.numEspecial}_${fechaTag}`
+      };
+    }
+
+    if (tipoBloque === 'secuencial_diamante_comodin' || tipoBloque === 'secuencial_platino_comodin') {
+      const motorKey = tipoBloque === 'secuencial_diamante_comodin' ? 'diamante' : 'platino';
+      const gen = generarComodinParaMotor(motorKey);
+      if (!gen || !gen.numEspecial) return null;
+      const signoComunNorm = normalizarSignoParaCombo(gen.signoComun);
+      const signos = ['TODOS', 'Leo', 'Escorpion', signoComunNorm];
+      const colors = motorKey === 'diamante'
+        ? ['#38bdf8', '#818cf8', '#a855f7', '#10b981']
+        : ['#34d399', '#38bdf8', '#a855f7', '#f59e0b'];
+      return {
+        titulo: `Motor ${gen.motorLabel} — Bloque Comodín #${gen.numEspecial}`,
+        subtitulo: `Base #1 del listado (#${gen.numBase}) · Comodín (${gen.firstDigit} - ${gen.d2} - ${gen.d3} - ${gen.lastDigit}) · 4 Jugadas de $500`,
+        loteriaLabel: lotLabel,
+        badgeDerecho: `Comodín ${gen.motorLabel} (4)`,
+        baseInfo: baseStr,
+        items: signos.map((s, idx) => ({
+          rankLabel: `BOLETO #${idx + 1}`,
+          numero: gen.numEspecial,
+          signo: s,
+          score: '$500',
+          meta: s === 'TODOS' ? 'Todos los signos' : 'Signo directo',
+          sub: `Línea TXT: ${gen.numEspecial} 500 ${signoParaTxt(s)}`,
+          color: colors[idx],
+          highlight: idx === 0
+        })),
+        filename: `${state.loteria}_comodin_${motorKey}_${gen.numEspecial}_${fechaTag}`
       };
     }
 

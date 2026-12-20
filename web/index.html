@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261218f">
+  <link rel="stylesheet" href="css/styles.css?v=20261220a">
   <script>
     (function() {
       try {
@@ -1879,6 +1879,39 @@
             <!-- Panel de Backtesting Diamante (visible únicamente en simulación) -->
             <div id="panelBacktestDiamante" style="display:none;margin-top:0.9rem;background:rgba(56, 189, 248, 0.09);border:1px solid rgba(56, 189, 248, 0.38);border-radius:var(--radius-md);padding:0.9rem 1rem;"></div>
 
+            <!-- BARRA COMODÍN DIAMANTE (Base #1 · Re-sorteo C1 y C2 por defecto) -->
+            <div id="toolbarComodinDiamante" class="export-file-toolbar comodin-motor-toolbar" style="margin-top:0.85rem;background:rgba(15, 23, 42, 0.58);border:1px solid rgba(56, 189, 248, 0.35);border-radius:var(--radius-md);padding:0.7rem 0.9rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;">
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <span style="font-size:0.78rem;font-weight:800;color:#38bdf8;">🎲 Comodín Diamante (4):</span>
+                <span id="badgeComodinDiamanteNum" class="badge badge-info col-mono" style="font-size:0.74rem;font-weight:800;">#----</span>
+                <span id="badgeComodinDiamanteSig" class="badge badge-secondary" style="font-size:0.71rem;">Signo: ----</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <div class="comodin-digits-picker" title="Marca los dígitos (C1 a C4) que deseas re-sortear en el comodín Diamante">
+                  <span class="comodin-picker-label">Dígitos:</span>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="diamante" data-comodin-pos="d1" checked> C1</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="diamante" data-comodin-pos="d2" checked> C2</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="diamante" data-comodin-pos="d3"> C3</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="diamante" data-comodin-pos="d4"> C4</label>
+                </div>
+                <button type="button" id="btnResorteoDiamante" class="btn-action" title="Re-sortear los dígitos seleccionados para el comodín Diamante">
+                  <span id="txtBtnResorteoDiamante">🎲 Re-sortear C1, C2</span>
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_diamante_comodin" title="Enviar las 4 jugadas del comodín Diamante a Mis Jugadas">
+                  🎫 Enviar Comodín (4)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="secuencial_diamante_comodin" title="Descargar foto PNG del bloque Comodín Diamante">
+                  📸 Foto Comodín
+                </button>
+                <button type="button" id="btnTogglePreviewDiamante" class="btn-action" title="Ver líneas TXT del bloque Comodín Diamante">
+                  <span id="txtTogglePreviewDiamante">👁️ Vista Previa</span>
+                </button>
+              </div>
+            </div>
+            <div id="previewComodinDiamante" style="display:none;margin-top:0.55rem;background:#090d16;border:1px solid rgba(56, 189, 248, 0.3);border-radius:var(--radius-sm);padding:0.65rem 0.9rem;">
+              <pre id="prePreviewComodinDiamante" style="margin:0;font-family:var(--font-mono);font-size:0.8rem;color:#38bdf8;line-height:1.45;white-space:pre;overflow-x:auto;"></pre>
+            </div>
+
             <!-- Grid de las 8 Tarjetas Diamante -->
             <div id="gridDiamanteEntropico" class="convergencia-grid" style="margin-top:1rem;">
               <!-- Inyectado por JS -->
@@ -1919,6 +1952,39 @@
 
             <!-- Panel de Backtesting Platino (visible únicamente en simulación) -->
             <div id="panelBacktestPlatino" style="display:none;margin-top:0.9rem;background:rgba(16, 185, 129, 0.1);border:1px solid rgba(16, 185, 129, 0.4);border-radius:var(--radius-md);padding:0.9rem 1rem;"></div>
+
+            <!-- BARRA COMODÍN PLATINO (Base #1 · Re-sorteo C1 y C2 por defecto) -->
+            <div id="toolbarComodinPlatino" class="export-file-toolbar comodin-motor-toolbar" style="margin-top:0.85rem;background:rgba(15, 23, 42, 0.58);border:1px solid rgba(16, 185, 129, 0.35);border-radius:var(--radius-md);padding:0.7rem 0.9rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;">
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <span style="font-size:0.78rem;font-weight:800;color:#34d399;">🎲 Comodín Platino (4):</span>
+                <span id="badgeComodinPlatinoNum" class="badge badge-success col-mono" style="font-size:0.74rem;font-weight:800;">#----</span>
+                <span id="badgeComodinPlatinoSig" class="badge badge-secondary" style="font-size:0.71rem;">Signo: ----</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <div class="comodin-digits-picker" title="Marca los dígitos (C1 a C4) que deseas re-sortear en el comodín Platino">
+                  <span class="comodin-picker-label">Dígitos:</span>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="platino" data-comodin-pos="d1" checked> C1</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="platino" data-comodin-pos="d2" checked> C2</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="platino" data-comodin-pos="d3"> C3</label>
+                  <label class="comodin-digit-chk"><input type="checkbox" data-comodin-motor="platino" data-comodin-pos="d4"> C4</label>
+                </div>
+                <button type="button" id="btnResorteoPlatino" class="btn-action" title="Re-sortear los dígitos seleccionados para el comodín Platino">
+                  <span id="txtBtnResorteoPlatino">🎲 Re-sortear C1, C2</span>
+                </button>
+                <button type="button" class="btn-action primary" data-send-block="secuencial_platino_comodin" title="Enviar las 4 jugadas del comodín Platino a Mis Jugadas">
+                  🎫 Enviar Comodín (4)
+                </button>
+                <button type="button" class="btn-action" data-photo-block="secuencial_platino_comodin" title="Descargar foto PNG del bloque Comodín Platino">
+                  📸 Foto Comodín
+                </button>
+                <button type="button" id="btnTogglePreviewPlatino" class="btn-action" title="Ver líneas TXT del bloque Comodín Platino">
+                  <span id="txtTogglePreviewPlatino">👁️ Vista Previa</span>
+                </button>
+              </div>
+            </div>
+            <div id="previewComodinPlatino" style="display:none;margin-top:0.55rem;background:#090d16;border:1px solid rgba(16, 185, 129, 0.3);border-radius:var(--radius-sm);padding:0.65rem 0.9rem;">
+              <pre id="prePreviewComodinPlatino" style="margin:0;font-family:var(--font-mono);font-size:0.8rem;color:#34d399;line-height:1.45;white-space:pre;overflow-x:auto;"></pre>
+            </div>
 
             <!-- Grid de las 8 Tarjetas Platino -->
             <div id="gridPlatinoAutocalibrado" class="convergencia-grid" style="margin-top:1rem;">
@@ -2834,6 +2900,11 @@
              ================================================================ -->
         <div id="tab-jugadas" class="tab-pane">
 
+          <!-- PANEL APARTE: NÚMEROS ALTA PROBABILIDAD (COINCIDENCIAS SECUENCIAL + POLINÓMICO + MIXTO · NORMAL Y BASE 10) -->
+          <div id="panelNumerosAltaProbabilidad" class="card-panel alta-prob-panel" style="margin-bottom:1.25rem;">
+            <div style="padding:0.75rem;color:var(--text-muted);font-size:0.82rem;">Calculando coincidencias de alta probabilidad...</div>
+          </div>
+
           <!-- ANTECEDENTES HISTÓRICOS 4C / 3C DEL RESULTADO ACTUAL -->
           <div id="panelHistoricoResultadosActuales" class="card-panel jug-hist-check-panel" style="display:none;margin-bottom:1.25rem;"></div>
 
@@ -3116,6 +3187,9 @@
                 <tfoot id="tfootMisJugadas"></tfoot>
               </table>
             </div>
+
+            <!-- RESUMEN AL FINAL DE LA TABLA: NÚMEROS MÁS JUGADOS (3C, 2C Y 1C) -->
+            <div id="jugMasJugadosResumen" class="jug-mas-jugados-box" style="display:none;margin-top:1rem;"></div>
           </div>
 
         </div>
@@ -3589,7 +3663,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261218e"></script>
+  <script src="js/app.js?v=20261220a"></script>
 </body>
 </html>
 
