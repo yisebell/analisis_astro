@@ -4806,6 +4806,217 @@ th.sortable-th.active-sort .sort-icon {
   background: rgba(248, 250, 252, 0.92) !important;
 }
 
+/* ==============================================================================
+   OPTIMIZACIÓN MÓVIL GLOBAL (CABECERA COMPACTA + CERO DESBORDAMIENTOS <= 768px)
+   ============================================================================== */
+.btn-mobile-header-toggle {
+  display: none;
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0.34rem 0.58rem !important;
+  font-size: 0.78rem !important;
+  gap: 0.3rem;
+}
+
+.mobile-hdr-caret {
+  font-size: 0.65rem;
+  transition: transform 0.2s ease;
+}
+
+header.top-header.mobile-controls-open .mobile-hdr-caret {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 768px) {
+  .btn-mobile-header-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  header.top-header {
+    padding: 0.5rem 0.75rem !important;
+    gap: 0.5rem !important;
+  }
+
+  header.top-header .header-left {
+    width: 100%;
+    min-width: 0;
+    gap: 0.55rem;
+  }
+
+  header.top-header .page-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  header.top-header .page-title h2 {
+    font-size: 0.98rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+  }
+
+  header.top-header .page-title p {
+    display: none;
+  }
+
+  header.top-header.mobile-controls-open .page-title p {
+    display: block;
+    font-size: 0.72rem;
+    margin-top: 0.1rem;
+  }
+
+  header.top-header .controls-cluster {
+    display: none;
+    width: 100%;
+    gap: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  header.top-header.mobile-controls-open .controls-cluster {
+    display: flex;
+  }
+
+  .view-container {
+    padding: 0.65rem !important;
+  }
+
+  .card-panel {
+    padding: 0.85rem 0.75rem !important;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* Evitar que grids con minmax(>280px) empujen el ancho en móviles de 360px */
+  .convergencia-grid,
+  .platino-weights-grid,
+  .portfolio-grid,
+  .poly-charts-grid,
+  .poly-formulas-grid,
+  .poly-pred-grid,
+  .adp-charts-grid,
+  .secuencial-grid,
+  .secuencial-pos-grid,
+  .quant-two-col {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .card-panel > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Evitar desbordamiento de bolas de resultado + signo zodiacal */
+  .draw-balls {
+    flex-wrap: wrap !important;
+    gap: 0.4rem !important;
+    max-width: 100%;
+  }
+
+  .digit-ball {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 1.05rem !important;
+  }
+
+  .sign-badge {
+    max-width: 100%;
+    font-size: 0.76rem !important;
+    padding: 0.25rem 0.55rem !important;
+  }
+
+  /* Controles segmentados adaptables sin desbordar */
+  .segmented-control {
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+  }
+
+  .segmented-btn {
+    padding: 0.34rem 0.58rem !important;
+    font-size: 0.74rem !important;
+  }
+
+  /* Barra de exportación / Comodín: input de archivo nunca se sale del contenedor */
+  .export-file-toolbar {
+    padding: 0.7rem !important;
+  }
+
+  .export-file-toolbar > div {
+    min-width: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .export-file-toolbar input {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Cadenas secuenciales y polinómicas: scroll horizontal contenido */
+  .secuencial-chain-container,
+  .secuencial-chain-track,
+  .secuencial-chain-row,
+  .poly-chain-strip,
+  .poly-chain-row,
+  .poly-chain-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-container,
+  .content-area {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  /* Matrices de posición y calor: compactas para que entren las 5 columnas en 360px */
+  .heatmap-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .heatmap-table th,
+  .heatmap-table td {
+    padding: 0.35rem 0.2rem !important;
+    font-size: 0.7rem !important;
+  }
+
+  .heatmap-cell {
+    padding: 0.35rem 0.15rem !important;
+    font-size: 0.72rem !important;
+  }
+
+  /* Tablas compactas en móvil para evitar corte de columnas */
+  .table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 0.45rem 0.4rem !important;
+    font-size: 0.74rem !important;
+  }
+
+  /* Filtros de Mis Jugadas sin desbordamiento */
+  .jugadas-filters-bar > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .jugadas-filters-bar input,
+  .jugadas-filters-bar select {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+}
+
 .predictor-hit-go {
   background: transparent;
   border: 1px solid rgba(99, 102, 241, 0.35);

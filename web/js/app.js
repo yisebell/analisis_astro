@@ -328,6 +328,16 @@
     if (btnDesktopSidebarToggle) btnDesktopSidebarToggle.addEventListener('click', toggleDesktopSidebar);
     if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
+    const btnMobileHeaderToggle = document.getElementById('btnMobileHeaderToggle');
+    const topHeaderEl = document.querySelector('header.top-header');
+    if (btnMobileHeaderToggle && topHeaderEl) {
+      btnMobileHeaderToggle.addEventListener('click', () => {
+        const open = topHeaderEl.classList.toggle('mobile-controls-open');
+        btnMobileHeaderToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        syncTopHeaderHeight();
+      });
+    }
+
     // Atajo de teclado Ctrl+B para contraer/expandir menú lateral + atajos globales (+/-/L/S/C)
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
@@ -2285,6 +2295,10 @@
     if (tipo === 'luna') dom.btnLuna.classList.add('active');
     else if (tipo === 'sol') dom.btnSol.classList.add('active');
     else dom.btnComb.classList.add('active');
+    const mobileLotBadge = document.getElementById('mobileHeaderLotBadge');
+    if (mobileLotBadge) {
+      mobileLotBadge.textContent = tipo === 'luna' ? '🌙' : (tipo === 'sol' ? '☀️' : '⚡');
+    }
 
     // Cambiar sugeridos en vecinos al último sorteo de la nueva lotería seleccionada
     const sorteos = obtenerSorteosFiltrados();

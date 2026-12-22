@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261220b">
+  <link rel="stylesheet" href="css/styles.css?v=20261221b">
   <script>
     (function() {
       try {
@@ -227,6 +227,10 @@
             <h2 id="pageTitle">Visión General & KPIs</h2>
             <p id="pageSub">Resumen ejecutivo de métricas clave y últimos sorteos</p>
           </div>
+          <button type="button" id="btnMobileHeaderToggle" class="btn-action btn-mobile-header-toggle" title="Mostrar u ocultar controles (Lotería, ventana, acciones)" aria-label="Alternar controles de cabecera" aria-expanded="false">
+            <span id="mobileHeaderLotBadge">🌙</span>
+            <span class="mobile-hdr-caret">▼</span>
+          </button>
         </div>
 
         <div class="controls-cluster">
@@ -3654,8 +3658,8 @@
   <!-- Contenedor flotante de Notificaciones Toast -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <!-- Cliente oficial Supabase Auth (versión fijada) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <!-- Cliente oficial Supabase Auth (alojado localmente para evitar bloqueos de Tracking Prevention) -->
+  <script src="js/vendor/supabase.min.js?v=2.49.4"></script>
   <script src="js/auth.js?v=20261218f"></script>
   <script src="js/engine.js?v=20261218b"></script>
   <script src="js/polynomial.js?v=20261206"></script>
@@ -3663,7 +3667,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261220b"></script>
+  <script src="js/app.js?v=20261221a"></script>
 </body>
 </html>
 
