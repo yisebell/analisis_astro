@@ -4893,6 +4893,8 @@ header.top-header.mobile-controls-open .mobile-hdr-caret {
   .convergencia-grid,
   .platino-weights-grid,
   .portfolio-grid,
+  .poly-positions-grid,
+  .poly-backtest-layout,
   .poly-charts-grid,
   .poly-formulas-grid,
   .poly-pred-grid,
@@ -4901,6 +4903,31 @@ header.top-header.mobile-controls-open .mobile-hdr-caret {
   .secuencial-pos-grid,
   .quant-two-col {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .poly-position-card,
+  .poly-backtest-layout > *,
+  .poly-positions-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .poly-formula-table {
+    width: 100%;
+    font-size: 0.72rem !important;
+  }
+
+  .poly-formula-table th,
+  .poly-formula-table td {
+    padding: 0.36rem 0.3rem !important;
+  }
+
+  .poly-formula-table .poly-eq-cell,
+  .poly-formula-table td:nth-child(2) {
+    white-space: normal !important;
+    word-break: break-word;
+    font-size: 0.68rem !important;
   }
 
   .card-panel > * {
