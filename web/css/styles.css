@@ -4848,6 +4848,27 @@ th.sortable-th.active-sort .sort-icon {
   background: rgba(248, 250, 252, 0.92) !important;
 }
 
+.jug-hist-date-pill.is-2i1f,
+.predictor-hit-chip.is-2i1f {
+  border-color: rgba(192, 132, 252, 0.48) !important;
+  background: rgba(168, 85, 247, 0.1) !important;
+}
+
+.predictor-hit-chip.is-2i1f .hit-match {
+  color: #c084fc;
+  text-decoration: underline;
+}
+
+[data-theme="light"] .jug-hist-date-pill.is-2i1f,
+[data-theme="light"] .predictor-hit-chip.is-2i1f {
+  background: rgba(243, 232, 255, 0.85) !important;
+  border-color: rgba(147, 51, 234, 0.4) !important;
+}
+
+[data-theme="light"] .predictor-hit-chip.is-2i1f .hit-match {
+  color: #7e22ce;
+}
+
 /* ==============================================================================
    OPTIMIZACIÓN MÓVIL GLOBAL (CABECERA COMPACTA + CERO DESBORDAMIENTOS <= 768px)
    ============================================================================== */

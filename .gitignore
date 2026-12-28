@@ -6,6 +6,7 @@ credentials.json
 *password*
 *.key
 *.pem
+*.crt
 
 # Python
 .venv/

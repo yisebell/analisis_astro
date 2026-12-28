@@ -9328,11 +9328,13 @@
       const actual = arr[0];
       const num4 = String(actual.n || '').padStart(4, '0').slice(0, 4);
       const num3 = num4.slice(1, 4);
+      const pat2i1f = `${num4.slice(0, 2)}*${num4[3]}`;
       const fechaActual = actual.f || '';
       const realSigNorm = normSignoAcierto(actual.s);
 
       const hits4C = [];
       const hits3C = [];
+      const hits2Ini1Fin = [];
 
       for (let i = 0; i < misJugadas.length; i++) {
         const j = misJugadas[i];
@@ -9340,7 +9342,8 @@
         const jNum = String(j.numero).padStart(4, '0').slice(0, 4);
         const es4C = jNum === num4;
         const es3C = !es4C && jNum.slice(1, 4) === num3;
-        if (!es4C && !es3C) continue;
+        const es2Ini1Fin = !es4C && !es3C && jNum.slice(0, 2) === num4.slice(0, 2) && jNum[3] === num4[3];
+        if (!es4C && !es3C && !es2Ini1Fin) continue;
 
         const sigNorm = normSignoAcierto(j.signo);
         const cubreSigno = sigNorm === 'TODOS' || (Boolean(realSigNorm) && sigNorm === realSigNorm);
@@ -9357,19 +9360,22 @@
           mismoSorteo
         };
         if (es4C) hits4C.push(rec);
-        else hits3C.push(rec);
+        else if (es3C) hits3C.push(rec);
+        else hits2Ini1Fin.push(rec);
       }
 
       hits4C.sort((a, b) => (b.f || '').localeCompare(a.f || ''));
       hits3C.sort((a, b) => (b.f || '').localeCompare(a.f || ''));
+      hits2Ini1Fin.sort((a, b) => (b.f || '').localeCompare(a.f || ''));
 
       return {
         lotKey,
         nombre,
         icono,
-        actual: { f: fechaActual, n: num4, n3: num3, s: actual.s || '' },
+        actual: { f: fechaActual, n: num4, n3: num3, pat2i1f, s: actual.s || '' },
         hits4C,
-        hits3C
+        hits3C,
+        hits2Ini1Fin
       };
     };
 
@@ -9378,7 +9384,7 @@
       analizarLoteriaEnMisJugadas('sol', 'Astro Sol', '☀️', solArr)
     ].filter(Boolean);
 
-    const hayAlguno = bloques.some(b => b.hits4C.length > 0 || b.hits3C.length > 0);
+    const hayAlguno = bloques.some(b => b.hits4C.length > 0 || b.hits3C.length > 0 || b.hits2Ini1Fin.length > 0);
     if (!hayAlguno) {
       panel.style.display = 'none';
       panel.innerHTML = '';
@@ -9390,21 +9396,24 @@
       colapsado = localStorage.getItem('astro_jug_hist_actual_collapsed') === '1';
     } catch (e) {}
 
-    const renderPill = (item, fechaRef, es4C) => {
+    const renderPill = (item, fechaRef, tipo) => {
       const lotIco = item.lot === 'luna' ? '🌙 Luna' : '☀️ Sol';
       const tiempoTxt = item.mismoSorteo
         ? '✓ este sorteo'
         : describirTiempoAtras(item.f, fechaRef);
-      const numMostrar = es4C
+      const numMostrar = tipo === '4c'
         ? `<strong class="col-mono" style="color:#fbbf24;">#${item.n}</strong>`
-        : `<span class="col-mono">${item.n[0]}<strong style="color:#34d399;">${item.n.slice(1, 4)}</strong></span>`;
+        : (tipo === '3c'
+          ? `<span class="col-mono">${item.n[0]}<strong style="color:#34d399;">${item.n.slice(1, 4)}</strong></span>`
+          : `<span class="col-mono"><strong style="color:#c084fc;">${item.n.slice(0, 2)}</strong>${item.n[2]}<strong style="color:#c084fc;">${item.n[3]}</strong></span>`);
+      const pillCls = tipo === '4c' ? 'is-4c' : (tipo === '3c' ? 'is-3c' : 'is-2i1f');
       const sigTxt = item.s === 'TODOS'
         ? '<span style="font-weight:700;color:var(--accent-cyan);">TODOS</span>'
         : `<span>${renderSignoWithIcon(item.s, 12)}</span>`;
       const sigOk = item.cubreSigno ? '<span style="color:#34d399;font-weight:800;" title="Cubría el signo ganador">✓</span>' : '';
       const origCorto = String(item.origen || 'Manual');
       return `
-        <span class="jug-hist-date-pill ${es4C ? 'is-4c' : 'is-3c'}" data-jug-hist-goto-fecha="${item.f}" style="cursor:pointer;" title="Clic para filtrar Mis Jugadas al ${formatearFechaHumana(item.f)} · Origen: ${origCorto} · Valor: $${item.valor.toLocaleString()}">
+        <span class="jug-hist-date-pill ${pillCls}" data-jug-hist-goto-fecha="${item.f}" style="cursor:pointer;" title="Clic para filtrar Mis Jugadas al ${formatearFechaHumana(item.f)} · Origen: ${origCorto} · Valor: $${item.valor.toLocaleString()}">
           <strong class="col-mono">${formatearFechaHumana(item.f)}</strong>
           <span>·</span>
           ${numMostrar}
@@ -9419,14 +9428,15 @@
     const cardsHtml = bloques.map(b => {
       const lim4 = 8;
       const lim3 = 6;
+      const lim2i1f = 6;
       const html4C = b.hits4C.length
         ? `
           <div class="jug-hist-chips-list">
-            ${b.hits4C.slice(0, lim4).map(it => renderPill(it, b.actual.f, true)).join('')}
+            ${b.hits4C.slice(0, lim4).map(it => renderPill(it, b.actual.f, '4c')).join('')}
           </div>
           ${b.hits4C.length > lim4 ? `
             <div class="jug-hist-chips-list" id="jugHistExtra4_${b.lotKey}" style="display:none;margin-top:0.35rem;">
-              ${b.hits4C.slice(lim4).map(it => renderPill(it, b.actual.f, true)).join('')}
+              ${b.hits4C.slice(lim4).map(it => renderPill(it, b.actual.f, '4c')).join('')}
             </div>
             <button type="button" class="btn-action" data-jug-hist-more="jugHistExtra4_${b.lotKey}" style="align-self:flex-start;padding:0.18rem 0.55rem;font-size:0.71rem;margin-top:0.3rem;">
               Ver ${b.hits4C.length - lim4} jugada(s) más de 4C ▾
@@ -9438,11 +9448,11 @@
       const html3C = b.hits3C.length
         ? `
           <div class="jug-hist-chips-list">
-            ${b.hits3C.slice(0, lim3).map(it => renderPill(it, b.actual.f, false)).join('')}
+            ${b.hits3C.slice(0, lim3).map(it => renderPill(it, b.actual.f, '3c')).join('')}
           </div>
           ${b.hits3C.length > lim3 ? `
             <div class="jug-hist-chips-list" id="jugHistExtra3_${b.lotKey}" style="display:none;margin-top:0.35rem;">
-              ${b.hits3C.slice(lim3).map(it => renderPill(it, b.actual.f, false)).join('')}
+              ${b.hits3C.slice(lim3).map(it => renderPill(it, b.actual.f, '3c')).join('')}
             </div>
             <button type="button" class="btn-action" data-jug-hist-more="jugHistExtra3_${b.lotKey}" style="align-self:flex-start;padding:0.18rem 0.55rem;font-size:0.71rem;margin-top:0.3rem;">
               Ver ${b.hits3C.length - lim3} jugada(s) más de 3C (*${b.actual.n3}) ▾
@@ -9450,6 +9460,22 @@
           ` : ''}
         `
         : '<span style="font-size:0.76rem;color:var(--text-muted);">No habías jugado estas 3 cifras finales (*' + b.actual.n3 + ') antes.</span>';
+
+      const html2i1f = b.hits2Ini1Fin.length
+        ? `
+          <div class="jug-hist-chips-list">
+            ${b.hits2Ini1Fin.slice(0, lim2i1f).map(it => renderPill(it, b.actual.f, '2i1f')).join('')}
+          </div>
+          ${b.hits2Ini1Fin.length > lim2i1f ? `
+            <div class="jug-hist-chips-list" id="jugHistExtra2i1f_${b.lotKey}" style="display:none;margin-top:0.35rem;">
+              ${b.hits2Ini1Fin.slice(lim2i1f).map(it => renderPill(it, b.actual.f, '2i1f')).join('')}
+            </div>
+            <button type="button" class="btn-action" data-jug-hist-more="jugHistExtra2i1f_${b.lotKey}" style="align-self:flex-start;padding:0.18rem 0.55rem;font-size:0.71rem;margin-top:0.3rem;">
+              Ver ${b.hits2Ini1Fin.length - lim2i1f} jugada(s) más de 2 Ini + Últ (${b.actual.pat2i1f}) ▾
+            </button>
+          ` : ''}
+        `
+        : '<span style="font-size:0.76rem;color:var(--text-muted);">No habías jugado esta combinación de 2 iniciales + última (' + b.actual.pat2i1f + ') antes.</span>';
 
       return `
         <div class="jug-hist-lot-card">
@@ -9483,6 +9509,16 @@
             </div>
             ${html3C}
           </div>
+
+          <div style="display:flex;flex-direction:column;gap:0.3rem;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <span style="font-size:0.73rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#c084fc;">⚡ 2 Iniciales + Última (${b.actual.pat2i1f}) en tus jugadas</span>
+              <span class="badge ${b.hits2Ini1Fin.length ? 'badge-primary' : ''}" style="font-size:0.68rem;">
+                ${b.hits2Ini1Fin.length ? `Lo jugaste ${b.hits2Ini1Fin.length} ${b.hits2Ini1Fin.length === 1 ? 'vez' : 'veces'}` : '0 veces'}
+              </span>
+            </div>
+            ${html2i1f}
+          </div>
         </div>
       `;
     }).join('');
@@ -9492,7 +9528,7 @@
         <div class="panel-title">
           <span style="font-size:1.3rem;">🎫</span>
           <div>
-            <h3 style="font-size:1.04rem;font-weight:800;">¿Ya Habías Jugado el Resultado Actual? (Histórico de Mis Jugadas · 4C y 3C)</h3>
+            <h3 style="font-size:1.04rem;font-weight:800;">¿Ya Habías Jugado el Resultado Actual? (Histórico de Mis Jugadas · 4C, 3C y 2 Ini + Últ)</h3>
             <p style="font-size:0.77rem;color:var(--text-muted);margin-top:0.15rem;">
               Revisa todo tu histórico de <strong>${misJugadas.length} jugada(s)</strong> para detectar si el último resultado de Astro Luna o Astro Sol (4 cifras o 3 cifras finales) ya lo habías apostado antes — haz clic en cualquier fecha para verla en la tabla.
             </p>
@@ -12470,12 +12506,13 @@
       if (num.length !== 4) return;
       const es4C = num === realNum;
       const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
-      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
-      if (!es4C && !es3C && !es2C) return;
+      const es2Ini1Fin = !es4C && !es3C && num.slice(0, 2) === realNum.slice(0, 2) && num[3] === realNum[3];
+      const es2C = !es4C && !es3C && !es2Ini1Fin && num.slice(2, 4) === realNum.slice(2, 4);
+      if (!es4C && !es3C && !es2Ini1Fin && !es2C) return;
 
       const sigNorm = normSignoAcierto(signo);
       const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
-      const tipoCode = es4C ? '4' : (es3C ? '3' : '2');
+      const tipoCode = es4C ? '4' : (es3C ? '3' : (es2Ini1Fin ? '2i1f' : '2'));
       const clave = `${tabId}|${modo}|${bloque}|${num}|${tipoCode}|${esSigno ? 'S' : ''}`;
       if (vistos.has(clave)) return;
       vistos.add(clave);
@@ -12486,6 +12523,7 @@
         signo: signo || '',
         es4C,
         es3C,
+        es2Ini1Fin,
         es2C,
         esSigno,
         predictor,
@@ -12671,8 +12709,8 @@
     }
 
     hits.sort((a, b) => {
-      const pa = (a.es4C ? 20 : (a.es3C ? 10 : 4)) + (a.esSigno ? 2 : 0);
-      const pb = (b.es4C ? 20 : (b.es3C ? 10 : 4)) + (b.esSigno ? 2 : 0);
+      const pa = (a.es4C ? 20 : (a.es3C ? 10 : (a.es2Ini1Fin ? 7 : 4))) + (a.esSigno ? 2 : 0);
+      const pb = (b.es4C ? 20 : (b.es3C ? 10 : (b.es2Ini1Fin ? 7 : 4))) + (b.esSigno ? 2 : 0);
       if (pb !== pa) return pb - pa;
       return (a.rank || 99) - (b.rank || 99);
     });
@@ -12703,11 +12741,12 @@
       if (num.length !== 4) return;
       const es4C = num === realNum;
       const es3C = !es4C && num.slice(1, 4) === realNum.slice(1, 4);
-      const es2C = !es4C && !es3C && num.slice(2, 4) === realNum.slice(2, 4);
-      if (!es4C && !es3C && !es2C) return;
+      const es2Ini1Fin = !es4C && !es3C && num.slice(0, 2) === realNum.slice(0, 2) && num[3] === realNum[3];
+      const es2C = !es4C && !es3C && !es2Ini1Fin && num.slice(2, 4) === realNum.slice(2, 4);
+      if (!es4C && !es3C && !es2Ini1Fin && !es2C) return;
       const sigNorm = normSignoAcierto(signo);
       const esSigno = Boolean(sigNorm && sigNorm !== 'TODOS' && realSigNorm && sigNorm === realSigNorm);
-      out.push({ loteria, numero: num, signo: signo || '', es4C, es3C, es2C, esSigno, predictor, bloque, tabId: 'adaptativo', modo, rank });
+      out.push({ loteria, numero: num, signo: signo || '', es4C, es3C, es2Ini1Fin, es2C, esSigno, predictor, bloque, tabId: 'adaptativo', modo, rank });
     };
     try {
       const adpN = window.AstroAdaptive.compute(arr, { targetIdx: 1, loteria, otra, horizonte: 7 });
@@ -12743,27 +12782,32 @@
 
     let total4C = 0;
     let total3C = 0;
+    let total2Ini1Fin = 0;
     let total2C = 0;
     gruposConAciertos.forEach(g => {
       g.hits.forEach(h => {
         if (h.es4C) total4C++;
         else if (h.es3C) total3C++;
+        else if (h.es2Ini1Fin) total2Ini1Fin++;
         else if (h.es2C) total2C++;
       });
     });
 
     panel.classList.toggle('has-pleno4c', total4C > 0);
-    panel.classList.toggle('only-2c', total4C === 0 && total3C === 0 && total2C > 0);
+    panel.classList.toggle('only-2c', total4C === 0 && total3C === 0 && total2Ini1Fin === 0 && total2C > 0);
     const tituloBanner = total4C > 0
       ? '🏆 ¡PLENO DE 4 CIFRAS ACERTADO EN EL ÚLTIMO RESULTADO!'
       : (total3C > 0
         ? '🎯 ¡Acierto de 3 Cifras Directas en el Último Resultado!'
-        : '✨ ¡Acierto de 2 Últimas Cifras (2C) en el Último Resultado!');
-    const iconoBanner = total4C > 0 ? '🏆' : (total3C > 0 ? '🎯' : '✨');
+        : (total2Ini1Fin > 0
+          ? '⚡ ¡Acierto de 2 Iniciales + Última en el Último Resultado!'
+          : '✨ ¡Acierto de 2 Últimas Cifras (2C) en el Último Resultado!'));
+    const iconoBanner = total4C > 0 ? '🏆' : (total3C > 0 ? '🎯' : (total2Ini1Fin > 0 ? '⚡' : '✨'));
 
     const resumenPartes = [];
     if (total4C > 0) resumenPartes.push(`<strong style="color:var(--accent-amber);">${total4C} pleno(s) 4C</strong>`);
     if (total3C > 0) resumenPartes.push(`<strong style="color:var(--accent-emerald);">${total3C} acierto(s) 3C directas</strong>`);
+    if (total2Ini1Fin > 0) resumenPartes.push(`<strong style="color:#c084fc;">${total2Ini1Fin} acierto(s) 2 ini + últ</strong>`);
     if (total2C > 0) resumenPartes.push(`<strong style="color:var(--accent-cyan);">${total2C} acierto(s) 2C finales</strong>`);
 
     const gruposHtml = gruposConAciertos.map(g => {
@@ -12772,16 +12816,20 @@
           ? `<span class="hit-match">${h.numero}</span>`
           : (h.es3C
             ? `<span>${h.numero[0]}</span><span class="hit-match">${h.numero.slice(1, 4)}</span>`
-            : `<span>${h.numero.slice(0, 2)}</span><span class="hit-match">${h.numero.slice(2, 4)}</span>`);
+            : (h.es2Ini1Fin
+              ? `<span class="hit-match">${h.numero.slice(0, 2)}</span><span>${h.numero[2]}</span><span class="hit-match">${h.numero[3]}</span>`
+              : `<span>${h.numero.slice(0, 2)}</span><span class="hit-match">${h.numero.slice(2, 4)}</span>`));
         const tipoBadge = h.es4C
           ? '<span class="badge badge-warning" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🏆 4C EXACTAS</span>'
           : (h.es3C
             ? '<span class="badge badge-success" style="font-size:0.66rem;padding:0.12rem 0.42rem;">🎯 3C DIRECTAS</span>'
-            : '<span class="badge badge-info" style="font-size:0.66rem;padding:0.12rem 0.42rem;">✨ 2C FINALES</span>');
+            : (h.es2Ini1Fin
+              ? '<span class="badge badge-primary" style="font-size:0.66rem;padding:0.12rem 0.42rem;">⚡ 2 INI + ÚLT</span>'
+              : '<span class="badge badge-info" style="font-size:0.66rem;padding:0.12rem 0.42rem;">✨ 2C FINALES</span>'));
         const sigBadge = h.esSigno
           ? `<span class="badge badge-primary" style="font-size:0.64rem;padding:0.12rem 0.4rem;">+ ${h.signo} ✓</span>`
           : '';
-        const chipCls = h.es4C ? 'is-4c' : (h.es2C ? 'is-2c' : '');
+        const chipCls = h.es4C ? 'is-4c' : (h.es2Ini1Fin ? 'is-2i1f' : (h.es2C ? 'is-2c' : ''));
         const canJump = ['mixto', 'secuencial', 'polinomico', 'adaptativo', 'pronosticos'].includes(h.tabId);
         return `
           <div class="predictor-hit-chip ${chipCls}">
@@ -12930,8 +12978,8 @@
       });
       if (added) {
         grupoObj.hits.sort((a, b) => {
-          const pa = (a.es4C ? 20 : (a.es3C ? 10 : 4)) + (a.esSigno ? 2 : 0);
-          const pb = (b.es4C ? 20 : (b.es3C ? 10 : 4)) + (b.esSigno ? 2 : 0);
+          const pa = (a.es4C ? 20 : (a.es3C ? 10 : (a.es2Ini1Fin ? 7 : 4))) + (a.esSigno ? 2 : 0);
+          const pb = (b.es4C ? 20 : (b.es3C ? 10 : (b.es2Ini1Fin ? 7 : 4))) + (b.esSigno ? 2 : 0);
           return pb !== pa ? pb - pa : (a.rank || 99) - (b.rank || 99);
         });
       }
