@@ -29,19 +29,24 @@ from api.security import (
 from core.data_exporter import construir_dataset_memoria
 from core.db import (
     actualizar_fecha_jugadas_lote,
+    actualizar_jugada_permanente,
     actualizar_jugada_usuario,
     actualizar_sorteo,
     actualizar_valor_jugadas_lote,
     copiar_jugadas_usuario,
     crear_jugada_usuario,
     crear_jugadas_lote,
+    crear_jugadas_permanentes_lote,
+    eliminar_jugada_permanente,
     eliminar_jugada_usuario,
     eliminar_jugadas_lote,
+    eliminar_jugadas_permanentes_lote,
     eliminar_sorteo,
     get_status,
     get_supabase_publishable_key,
     get_supabase_url,
     guardar_lista_usuario,
+    listar_jugadas_permanentes,
     listar_jugadas_usuario,
     obtener_lista_usuario,
 )
@@ -141,6 +146,24 @@ class JugadasDeletePayload(BaseModel):
 
 class JugadasLoteCreatePayload(BaseModel):
     jugadas: List[JugadaCreatePayload] = Field(..., min_length=1, max_length=100)
+
+
+class JugadaPermanenteItemPayload(BaseModel):
+    loteria: str = Field(..., pattern="^(luna|sol)$")
+    numero: str = Field(..., pattern=r"^\d{4}$")
+    signo: str = Field(default="TODOS", min_length=2, max_length=20)
+    valor: int = Field(default=1000, ge=100, le=10_000_000)
+
+
+class JugadasPermanentesLotePayload(BaseModel):
+    jugadas: List[JugadaPermanenteItemPayload] = Field(..., min_length=1, max_length=100)
+
+
+class JugadaPermanenteUpdatePayload(BaseModel):
+    loteria: Optional[str] = Field(default=None, pattern="^(luna|sol)$")
+    numero: str = Field(..., pattern=r"^\d{4}$")
+    signo: str = Field(..., min_length=2, max_length=20)
+    valor: int = Field(..., ge=100, le=10_000_000)
 
 
 class SorteoUpdatePayload(BaseModel):
@@ -422,6 +445,81 @@ def api_delete_jugadas_lote(
     user: AuthenticatedUser = Depends(require_active_user),
 ):
     eliminados = eliminar_jugadas_lote(user.id, payload.ids)
+    return {"ok": True, "eliminados": eliminados}
+
+
+@app.get("/api/jugadas_permanentes")
+@limiter.limit("60/minute")
+def api_get_jugadas_permanentes(
+    request: Request,
+    loteria: Optional[str] = Query(default=None, pattern="^(luna|sol)$"),
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    jugadas = listar_jugadas_permanentes(user.id, loteria=loteria)
+    return {"ok": True, "jugadas": jugadas, "total": len(jugadas)}
+
+
+@app.post("/api/jugadas_permanentes/lote")
+@limiter.limit("60/minute")
+def api_post_jugadas_permanentes_lote(
+    request: Request,
+    payload: JugadasPermanentesLotePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        items = [j.model_dump() for j in payload.jugadas]
+        creadas = crear_jugadas_permanentes_lote(user.id, items)
+        omitidas = max(0, len(items) - len(creadas))
+        return {"ok": True, "jugadas": creadas, "total": len(creadas), "omitidas": omitidas}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.put("/api/jugadas_permanentes/{perm_id}")
+@limiter.limit("60/minute")
+def api_put_jugada_permanente(
+    request: Request,
+    perm_id: str,
+    payload: JugadaPermanenteUpdatePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    try:
+        actualizada = actualizar_jugada_permanente(
+            user_id=user.id,
+            perm_id=perm_id,
+            loteria=payload.loteria,
+            numero=payload.numero,
+            signo=payload.signo,
+            valor=payload.valor,
+        )
+        return {"ok": True, "jugada": actualizada}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/api/jugadas_permanentes/{perm_id}")
+@limiter.limit("60/minute")
+def api_delete_jugada_permanente(
+    request: Request,
+    perm_id: str,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    eliminados = eliminar_jugada_permanente(user.id, perm_id)
+    return {"ok": True, "eliminados": eliminados}
+
+
+@app.post("/api/jugadas_permanentes/eliminar_lote")
+@limiter.limit("30/minute")
+def api_delete_jugadas_permanentes_lote(
+    request: Request,
+    payload: JugadasDeletePayload,
+    user: AuthenticatedUser = Depends(require_active_user),
+):
+    eliminados = eliminar_jugadas_permanentes_lote(user.id, payload.ids)
     return {"ok": True, "eliminados": eliminados}
 
 

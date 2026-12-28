@@ -1172,6 +1172,170 @@ def test_admin_sorteos_edit_and_delete(monkeypatch):
     assert r_del_again.status_code == 404
 
 
+def test_jugadas_permanentes_crud_endpoints(monkeypatch):
+    import core.db as db_mod
+
+    _mock_auth(monkeypatch, role="viewer", active=True)
+    headers = {"Authorization": "Bearer valid-token"}
+
+    perm_rows = []
+    seq = {"n": 0}
+
+    class DummyResp:
+        def __init__(self, data):
+            self.data = data
+
+    class DummyPermQuery:
+        def __init__(self):
+            self._mode = "select"
+            self._payload = None
+            self._eq = {}
+            self._neq = {}
+            self._in = {}
+            self._limit = None
+
+        def select(self, *_):
+            self._mode = "select"
+            return self
+
+        def insert(self, payload):
+            self._mode = "insert"
+            self._payload = payload
+            return self
+
+        def update(self, payload):
+            self._mode = "update"
+            self._payload = payload
+            return self
+
+        def delete(self):
+            self._mode = "delete"
+            return self
+
+        def eq(self, col, val):
+            self._eq[col] = val
+            return self
+
+        def neq(self, col, val):
+            self._neq[col] = val
+            return self
+
+        def in_(self, col, vals):
+            self._in[col] = set(vals)
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def limit(self, n):
+            self._limit = n
+            return self
+
+        def _matches(self, r):
+            for k, v in self._eq.items():
+                if str(r.get(k)) != str(v):
+                    return False
+            for k, v in self._neq.items():
+                if str(r.get(k)) == str(v):
+                    return False
+            for k, vals in self._in.items():
+                if str(r.get(k)) not in {str(x) for x in vals}:
+                    return False
+            return True
+
+        def execute(self):
+            if self._mode == "select":
+                matched = [dict(r) for r in perm_rows if self._matches(r)]
+                if self._limit is not None:
+                    matched = matched[: self._limit]
+                return DummyResp(matched)
+            if self._mode == "insert":
+                inserted = []
+                for row in self._payload:
+                    seq["n"] += 1
+                    rec = {
+                        **row,
+                        "id": f"perm-{seq['n']}",
+                        "created_at": "2026-12-28T06:00:00Z",
+                    }
+                    perm_rows.append(rec)
+                    inserted.append(dict(rec))
+                return DummyResp(inserted)
+            if self._mode == "update":
+                updated = []
+                for r in perm_rows:
+                    if self._matches(r):
+                        r.update(self._payload)
+                        updated.append(dict(r))
+                return DummyResp(updated)
+            if self._mode == "delete":
+                kept, removed = [], []
+                for r in perm_rows:
+                    if self._matches(r):
+                        removed.append(dict(r))
+                    else:
+                        kept.append(r)
+                perm_rows[:] = kept
+                return DummyResp(removed)
+            return DummyResp([])
+
+    class DummyPermClient:
+        def table(self, name):
+            assert name == "jugadas_permanentes"
+            return DummyPermQuery()
+
+    monkeypatch.setattr(db_mod, "get_client", lambda: DummyPermClient())
+
+    # 1. Crear lote de permanentes (con duplicado en el mismo lote)
+    r_add = client.post(
+        "/api/jugadas_permanentes/lote",
+        headers=headers,
+        json={
+            "jugadas": [
+                {"loteria": "luna", "numero": "8188", "signo": "TODOS", "valor": 1000},
+                {"loteria": "luna", "numero": "8188", "signo": "Leo", "valor": 500},
+                {"loteria": "luna", "numero": "8188", "signo": "TODOS", "valor": 1000},
+                {"loteria": "sol", "numero": "2624", "signo": "Aries", "valor": 1500},
+            ]
+        },
+    )
+    assert r_add.status_code == 200
+    b_add = r_add.json()
+    assert b_add["total"] == 3
+    assert b_add["omitidas"] == 1
+
+    # 2. Listar filtrando por lotería
+    r_luna = client.get("/api/jugadas_permanentes?loteria=luna", headers=headers)
+    assert r_luna.status_code == 200
+    assert r_luna.json()["total"] == 2
+    r_sol = client.get("/api/jugadas_permanentes?loteria=sol", headers=headers)
+    assert r_sol.status_code == 200
+    assert r_sol.json()["total"] == 1
+
+    # 3. Editar valor y signo de una permanente
+    pid = r_luna.json()["jugadas"][0]["id"]
+    r_upd = client.put(
+        f"/api/jugadas_permanentes/{pid}",
+        headers=headers,
+        json={"loteria": "luna", "numero": "8189", "signo": "Cancer", "valor": 2000},
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["jugada"]["numero"] == "8189"
+    assert r_upd.json()["jugada"]["valor"] == 2000
+
+    # 4. Eliminar individual y por lote
+    r_del = client.delete(f"/api/jugadas_permanentes/{pid}", headers=headers)
+    assert r_del.status_code == 200
+    assert r_del.json()["eliminados"] == 1
+    assert len(perm_rows) == 2
+
+    rem_ids = [r["id"] for r in perm_rows]
+    r_del_lote = client.post("/api/jugadas_permanentes/eliminar_lote", headers=headers, json={"ids": rem_ids})
+    assert r_del_lote.status_code == 200
+    assert r_del_lote.json()["eliminados"] == 2
+    assert len(perm_rows) == 0
+
+
 
 
 

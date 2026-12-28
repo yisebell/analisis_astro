@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=20261228a">
+  <link rel="stylesheet" href="css/styles.css?v=20261228c">
   <script>
     (function() {
       try {
@@ -2900,9 +2900,24 @@
         </div>
 
         <!-- ================================================================
-             TAB 11: MIS JUGADAS (REGISTROS DEL USUARIO + ACIERTOS + TXT)
+             TAB 11: MIS JUGADAS (REGISTROS DEL USUARIO + PERMANENTES + TXT)
              ================================================================ -->
         <div id="tab-jugadas" class="tab-pane">
+
+          <!-- SUB-PESTAÑAS INTERNAS DE MIS JUGADAS -->
+          <div class="jugadas-subtabs-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.65rem;margin-bottom:1.15rem;">
+            <div class="segmented-control" id="jugadasSubTabsControl">
+              <button type="button" class="segmented-btn active" data-jug-subtab="registro">
+                🎫 Registro de Mis Jugadas
+              </button>
+              <button type="button" class="segmented-btn" data-jug-subtab="permanentes">
+                📌 Mis Jugadas Permanentes
+                <span id="badgeSubTabPermanentes" class="badge badge-warning col-mono" style="font-size:0.68rem;padding:0.08rem 0.4rem;margin-left:0.25rem;">0</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="jugSubTabRegistro">
 
           <!-- PANEL APARTE: NÚMEROS ALTA PROBABILIDAD (COINCIDENCIAS SECUENCIAL + POLINÓMICO + MIXTO · NORMAL Y BASE 10) -->
           <div id="panelNumerosAltaProbabilidad" class="card-panel alta-prob-panel" style="margin-bottom:1.25rem;">
@@ -3194,6 +3209,119 @@
 
             <!-- RESUMEN AL FINAL DE LA TABLA: NÚMEROS MÁS JUGADOS (3C, 2C Y 1C) -->
             <div id="jugMasJugadosResumen" class="jug-mas-jugados-box" style="display:none;margin-top:1rem;"></div>
+          </div>
+
+          </div><!-- /#jugSubTabRegistro -->
+
+          <!-- SUB-PESTAÑA 2: MIS JUGADAS PERMANENTES (ASTRO LUNA & ASTRO SOL) -->
+          <div id="jugSubTabPermanentes" style="display:none;">
+            <div class="card-panel" style="margin-bottom:1.25rem;border-color:rgba(245, 158, 11, 0.45);background:radial-gradient(circle at top left, rgba(245, 158, 11, 0.1) 0%, var(--bg-card) 70%);">
+              <div class="panel-header" style="flex-wrap:wrap;gap:0.75rem;margin-bottom:0;">
+                <div class="panel-title">
+                  <span style="font-size:1.35rem;">📌</span>
+                  <div>
+                    <h3 style="font-size:1.15rem;font-weight:800;">Mis Jugadas Permanentes (Listas Fijas Diarias)</h3>
+                    <p style="font-size:0.79rem;color:var(--text-muted);margin-top:0.15rem;">
+                      Guarda tus números fijos por lotería (<strong>Astro Luna</strong> y <strong>Astro Sol</strong>). Marca con check los que quieras enviar hoy a <strong>Mis Jugadas</strong> y ajusta valores en la vista previa antes de confirmar.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <span id="permTotalGlobalBadge" class="badge badge-success col-mono" style="font-size:0.78rem;font-weight:800;">Seleccionadas: 0 · $0</span>
+                  <button type="button" id="btnPermImportarTxt" class="btn-action" style="border-color:rgba(56,189,248,0.5);color:#38bdf8;" title="Importar jugadas permanentes desde uno o varios archivos .TXT (formato: NUMERO VALOR SIGNO)">
+                    📁 Importar .TXT
+                  </button>
+                  <button type="button" id="btnPermEnviarTodas" class="btn-action primary" title="Abrir vista previa para enviar todas las jugadas marcadas (Luna + Sol) a Mis Jugadas">
+                    🚀 Enviar Seleccionadas (Luna + Sol)
+                  </button>
+                  <button type="button" id="btnRefrescarPermanentes" class="btn-action" title="Recargar jugadas permanentes desde Supabase">
+                    🔄 Actualizar
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TABLA PERMANENTES: ASTRO LUNA -->
+            <div class="card-panel" style="margin-bottom:1.25rem;border-color:rgba(99, 102, 241, 0.45);">
+              <div class="panel-header" style="flex-wrap:wrap;gap:0.65rem;margin-bottom:0.75rem;">
+                <div class="panel-title">
+                  <span style="font-size:1.3rem;">🌙</span>
+                  <div>
+                    <h3 style="font-size:1.06rem;font-weight:800;">Astro Luna — Jugadas Permanentes</h3>
+                    <p style="font-size:0.76rem;color:var(--text-muted);margin-top:0.1rem;">
+                      Listado permanente exclusivo para Astro Luna.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                  <span id="permLunaResumenBadge" class="badge badge-info col-mono" style="font-size:0.75rem;">0 núm. · $0</span>
+                  <button type="button" id="btnPermAgregarLuna" class="btn-action primary" style="font-size:0.78rem;">
+                    ➕ Agregar a Luna
+                  </button>
+                  <button type="button" id="btnPermEnviarLuna" class="btn-action" style="font-size:0.78rem;border-color:rgba(16,185,129,0.5);color:#34d399;">
+                    🚀 Enviar Luna a Mis Jugadas
+                  </button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table" style="font-size:0.8rem;">
+                  <thead>
+                    <tr>
+                      <th style="width:36px;text-align:center;"><input type="checkbox" id="chkPermAllLuna" checked title="Marcar / desmarcar todas las de Astro Luna"></th>
+                      <th style="width:42px;text-align:center;color:var(--text-muted);">#</th>
+                      <th>Fecha Creación</th>
+                      <th>Número</th>
+                      <th>Signo</th>
+                      <th>Valor</th>
+                      <th style="text-align:center;">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyPermLuna"></tbody>
+                  <tfoot id="tfootPermLuna"></tfoot>
+                </table>
+              </div>
+            </div>
+
+            <!-- TABLA PERMANENTES: ASTRO SOL -->
+            <div class="card-panel" style="margin-bottom:2rem;border-color:rgba(245, 158, 11, 0.45);">
+              <div class="panel-header" style="flex-wrap:wrap;gap:0.65rem;margin-bottom:0.75rem;">
+                <div class="panel-title">
+                  <span style="font-size:1.3rem;">☀️</span>
+                  <div>
+                    <h3 style="font-size:1.06rem;font-weight:800;">Astro Sol — Jugadas Permanentes</h3>
+                    <p style="font-size:0.76rem;color:var(--text-muted);margin-top:0.1rem;">
+                      Listado permanente exclusivo para Astro Sol.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                  <span id="permSolResumenBadge" class="badge badge-warning col-mono" style="font-size:0.75rem;">0 núm. · $0</span>
+                  <button type="button" id="btnPermAgregarSol" class="btn-action primary" style="font-size:0.78rem;">
+                    ➕ Agregar a Sol
+                  </button>
+                  <button type="button" id="btnPermEnviarSol" class="btn-action" style="font-size:0.78rem;border-color:rgba(16,185,129,0.5);color:#34d399;">
+                    🚀 Enviar Sol a Mis Jugadas
+                  </button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table" style="font-size:0.8rem;">
+                  <thead>
+                    <tr>
+                      <th style="width:36px;text-align:center;"><input type="checkbox" id="chkPermAllSol" checked title="Marcar / desmarcar todas las de Astro Sol"></th>
+                      <th style="width:42px;text-align:center;color:var(--text-muted);">#</th>
+                      <th>Fecha Creación</th>
+                      <th>Número</th>
+                      <th>Signo</th>
+                      <th>Valor</th>
+                      <th style="text-align:center;">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyPermSol"></tbody>
+                  <tfoot id="tfootPermSol"></tfoot>
+                </table>
+              </div>
+            </div>
           </div>
 
         </div>
@@ -3655,6 +3783,229 @@
     </div>
   </div>
 
+  <!-- Modal para agregar / editar Jugada Permanente -->
+  <div id="modalJugadaPermanente" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalPermTitle">
+    <div class="astro-modal-card">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalPermTitle" style="font-size:1.08rem;font-weight:800;">📌 Agregar Jugada Permanente</h3>
+          <p id="modalPermSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Se guardará permanentemente en tu listado · Puedes elegir uno o varios signos con su valor</p>
+        </div>
+        <button type="button" id="btnCerrarModalPerm" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formJugadaPermanente" class="astro-modal-body">
+        <div class="astro-modal-num-row">
+          <div style="flex:1;">
+            <label for="modalPermNumero" class="astro-field-label">Número (4 cifras)</label>
+            <input type="text" id="modalPermNumero" maxlength="4" pattern="[0-9]{4}" required class="astro-modal-num-input" placeholder="0000" autocomplete="off">
+          </div>
+          <div style="flex:1;">
+            <label for="modalPermLoteria" class="astro-field-label">Lotería</label>
+            <select id="modalPermLoteria" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+              <option value="luna">🌙 Astro Luna</option>
+              <option value="sol">☀️ Astro Sol</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Modo creación: selector múltiple de signos con valor por signo -->
+        <div id="wrapModalPermMultiSigno">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Signos (selecciona uno o varios)</span>
+            <span id="modalPermMultiCount" class="badge badge-info" style="font-size:0.68rem;">1 signo</span>
+          </div>
+          <div id="modalPermSignosPicker" class="multi-signo-picker">
+            <button type="button" class="multi-signo-chip" data-perm-signo="TODOS">TODOS</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Aries">♈ Aries</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Tauro">♉ Tauro</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Geminis">♊ Géminis</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Cancer">♋ Cáncer</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Leo">♌ Leo</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Virgo">♍ Virgo</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Libra">♎ Libra</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Escorpion">♏ Escorpión</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Sagitario">♐ Sagitario</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Capricornio">♑ Capricornio</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Acuario">♒ Acuario</button>
+            <button type="button" class="multi-signo-chip" data-perm-signo="Piscis">♓ Piscis</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-top:0.65rem;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Valor por signo (COP)</span>
+            <div style="display:flex;gap:0.25rem;flex-wrap:wrap;align-items:center;">
+              <span style="font-size:0.68rem;color:var(--text-dim);">Aplicar a todos:</span>
+              <button type="button" class="btn-action jug-val-chip" data-perm-val-all="500">$500</button>
+              <button type="button" class="btn-action jug-val-chip" data-perm-val-all="1000">$1.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-perm-val-all="1500">$1.500</button>
+              <button type="button" class="btn-action jug-val-chip" data-perm-val-all="2000">$2.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-perm-val-all="5000">$5.000</button>
+            </div>
+          </div>
+          <div id="modalPermSignosRows" class="multi-signo-rows"></div>
+        </div>
+
+        <!-- Modo edición: 1 signo y 1 valor -->
+        <div id="wrapModalPermUnico" style="display:none;">
+          <div class="astro-modal-grid2" style="margin-bottom:0.65rem;">
+            <div>
+              <label for="modalPermSignoUnico" class="astro-field-label">Signo</label>
+              <select id="modalPermSignoUnico" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;">
+                <option value="TODOS">TODOS</option>
+                <option value="Aries">Aries</option>
+                <option value="Tauro">Tauro</option>
+                <option value="Geminis">Geminis</option>
+                <option value="Cancer">Cancer</option>
+                <option value="Leo">Leo</option>
+                <option value="Virgo">Virgo</option>
+                <option value="Libra">Libra</option>
+                <option value="Escorpion">Escorpion</option>
+                <option value="Sagitario">Sagitario</option>
+                <option value="Capricornio">Capricornio</option>
+                <option value="Acuario">Acuario</option>
+                <option value="Piscis">Piscis</option>
+              </select>
+            </div>
+            <div>
+              <label for="modalPermValorUnico" class="astro-field-label">Valor (COP)</label>
+              <input type="number" id="modalPermValorUnico" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;font-family:var(--font-mono);" value="1000" min="100" max="10000000" step="100">
+            </div>
+          </div>
+          <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+            <button type="button" class="btn-action jug-val-chip" data-target-val="modalPermValorUnico" data-preset-val="500">$500</button>
+            <button type="button" class="btn-action jug-val-chip" data-target-val="modalPermValorUnico" data-preset-val="1000">$1.000</button>
+            <button type="button" class="btn-action jug-val-chip" data-target-val="modalPermValorUnico" data-preset-val="1500">$1.500</button>
+            <button type="button" class="btn-action jug-val-chip" data-target-val="modalPermValorUnico" data-preset-val="2000">$2.000</button>
+            <button type="button" class="btn-action jug-val-chip" data-target-val="modalPermValorUnico" data-preset-val="5000">$5.000</button>
+          </div>
+        </div>
+
+        <div id="modalPermPreviewTxt" class="astro-modal-txt-preview">
+          Línea TXT: <strong>0000 1000 TODOS</strong>
+        </div>
+
+        <div class="astro-modal-footer">
+          <button type="button" id="btnCancelarModalPerm" class="btn-action">Cancelar</button>
+          <button type="submit" id="btnConfirmarModalPerm" class="btn-action primary">💾 Guardar Permanente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Vista Previa de Envío Diario (Permite ajustar valores antes de enviar a Mis Jugadas) -->
+  <div id="modalEnviarPermanentes" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalEnviarPermTitle">
+    <div class="astro-modal-card" style="max-width:620px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalEnviarPermTitle" style="font-size:1.08rem;font-weight:800;">🚀 Vista Previa de Envío a Mis Jugadas</h3>
+          <p id="modalEnviarPermSub" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Revisa y ajusta los valores de apuesta si lo necesitas antes de confirmar el envío diario.
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalEnviarPerm" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formEnviarPermanentes" class="astro-modal-body">
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalEnviarPermFecha" class="astro-field-label">Fecha del sorteo destino</label>
+            <div style="display:flex;gap:0.35rem;align-items:center;">
+              <input type="date" id="modalEnviarPermFecha" class="time-select" style="flex:1;padding:0.48rem 0.6rem;font-size:0.86rem;" required>
+              <button type="button" class="btn-action" id="btnEnviarPermHoy" style="font-size:0.72rem;padding:0.4rem 0.55rem;">Hoy</button>
+              <button type="button" class="btn-action" id="btnEnviarPermManana" style="font-size:0.72rem;padding:0.4rem 0.55rem;">Mañana</button>
+            </div>
+          </div>
+          <div>
+            <span class="astro-field-label">Cambiar valor a todas (rápido)</span>
+            <div style="display:flex;gap:0.25rem;flex-wrap:wrap;padding-top:0.15rem;">
+              <button type="button" class="btn-action jug-val-chip" data-envperm-val-all="500">$500</button>
+              <button type="button" class="btn-action jug-val-chip" data-envperm-val-all="1000">$1.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-envperm-val-all="1500">$1.500</button>
+              <button type="button" class="btn-action jug-val-chip" data-envperm-val-all="2000">$2.000</button>
+              <button type="button" class="btn-action jug-val-chip" data-envperm-val-all="5000">$5.000</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="modalEnviarPermAviso10PM" style="display:none;font-size:0.76rem;color:#fbbf24;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;"></div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+            <span class="astro-field-label" style="margin:0;">Jugadas a enviar (puedes modificar el valor de cada una)</span>
+            <span id="modalEnviarPermCountBadge" class="badge badge-info col-mono" style="font-size:0.72rem;">0 jugadas</span>
+          </div>
+          <div id="modalEnviarPermRows" class="multi-signo-rows" style="max-height:280px;"></div>
+        </div>
+
+        <div class="astro-modal-footer" style="justify-content:space-between;">
+          <div style="display:flex;flex-direction:column;">
+            <span style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Total a apostar</span>
+            <strong id="modalEnviarPermTotalDinero" class="col-mono" style="font-size:1.1rem;color:#34d399;">$0</strong>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" id="btnCancelarModalEnviarPerm" class="btn-action">Cancelar</button>
+            <button type="submit" id="btnConfirmarEnviarPerm" class="btn-action primary">🚀 Confirmar Envío</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Importar Jugadas Permanentes desde archivo(s) .TXT -->
+  <div id="modalImportarPermTxt" class="astro-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalImportPermTitle">
+    <div class="astro-modal-card" style="max-width:560px;">
+      <div class="astro-modal-header">
+        <div>
+          <h3 id="modalImportPermTitle" style="font-size:1.08rem;font-weight:800;">📁 Importar Permanentes desde .TXT</h3>
+          <p style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">
+            Formato por línea: <code class="col-mono">0859 3500 TODOS</code> o <code class="col-mono">0859 1000 LEO</code> (las líneas vacías se ignoran).
+          </p>
+        </div>
+        <button type="button" id="btnCerrarModalImportPerm" class="astro-modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="formImportarPermTxt" class="astro-modal-body">
+        <div class="astro-modal-grid2">
+          <div>
+            <label for="modalImportPermLoteria" class="astro-field-label">¿Para qué lotería son estas jugadas?</label>
+            <select id="modalImportPermLoteria" class="time-select" style="width:100%;padding:0.55rem 0.65rem;font-size:0.88rem;" required>
+              <option value="luna">🌙 Astro Luna</option>
+              <option value="sol">☀️ Astro Sol</option>
+            </select>
+          </div>
+          <div>
+            <label class="astro-field-label">Archivo(s) .TXT</label>
+            <input type="file" id="fileImportPermTxt" accept=".txt,text/plain" multiple style="display:none;">
+            <button type="button" id="btnPickFileImportPerm" class="btn-action primary" style="width:100%;justify-content:center;padding:0.52rem 0.75rem;">
+              📂 Seleccionar archivo(s) .TXT
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.3rem;">
+            <label for="txtImportPermContenido" class="astro-field-label" style="margin:0;">Contenido del TXT (también puedes pegar aquí)</label>
+            <span id="importPermFilesInfo" style="font-size:0.7rem;color:var(--text-muted);"></span>
+          </div>
+          <textarea id="txtImportPermContenido" rows="7" class="time-select col-mono" style="width:100%;padding:0.55rem 0.65rem;font-size:0.8rem;line-height:1.45;resize:vertical;" placeholder="0859 3500 TODOS&#10;0539 500 TODOS&#10;0859 3000 LIBRA&#10;0859 1000 LEO"></textarea>
+        </div>
+
+        <div id="importPermResumenBox" class="astro-modal-txt-preview" style="display:none;"></div>
+
+        <div class="astro-modal-footer" style="justify-content:space-between;">
+          <div style="display:flex;flex-direction:column;">
+            <span style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Total detectado</span>
+            <strong id="importPermTotalDinero" class="col-mono" style="font-size:1.05rem;color:#34d399;">0 jugadas · $0</strong>
+          </div>
+          <div style="display:flex;gap:0.45rem;">
+            <button type="button" id="btnCancelarModalImportPerm" class="btn-action">Cancelar</button>
+            <button type="submit" id="btnConfirmarImportPerm" class="btn-action primary" disabled>💾 Importar a Permanentes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Menú rápido flotante al hacer clic en cualquier número -->
   <div id="numberActionPopover" class="number-popover" style="display:none;" role="menu"></div>
 
@@ -3670,7 +4021,7 @@
   <script src="js/mixto.js?v=20261206b"></script>
   <script src="js/quant.js?v=20261206"></script>
   <script src="js/share_card.js?v=20261206"></script>
-  <script src="js/app.js?v=20261228b"></script>
+  <script src="js/app.js?v=20261228d"></script>
 </body>
 </html>
 

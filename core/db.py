@@ -1133,3 +1133,181 @@ def eliminar_jugadas_lote(user_id: str, ids: List[str]) -> int:
         )
         eliminados += len(resp.data or [])
     return eliminados
+
+
+# =============================================================================
+# JUGADAS PERMANENTES POR USUARIO Y LOTERÍA (public.jugadas_permanentes)
+# =============================================================================
+
+def _normalizar_fila_permanente(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": str(row.get("id", "")),
+        "loteria": str(row.get("loteria", "luna")).lower(),
+        "numero": str(row.get("numero", "")).strip().zfill(4),
+        "signo": normalizar_signo_jugada(row.get("signo", "TODOS")),
+        "valor": int(row.get("valor", 1000) or 1000),
+        "created_at": str(row.get("created_at", "")),
+    }
+
+
+def listar_jugadas_permanentes(
+    user_id: str,
+    loteria: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Lista todas las jugadas permanentes del usuario, opcionalmente filtradas por lotería."""
+    client = get_client()
+    query = (
+        client.table("jugadas_permanentes")
+        .select("id,loteria,numero,signo,valor,created_at")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+    )
+    if loteria in ("luna", "sol"):
+        query = query.eq("loteria", loteria)
+
+    resp = query.execute()
+    return [_normalizar_fila_permanente(r) for r in (resp.data or [])]
+
+
+def crear_jugadas_permanentes_lote(
+    user_id: str,
+    items: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Inserta una o varias jugadas permanentes deduplicando por (user_id, loteria, numero, signo)."""
+    if not items:
+        return []
+
+    existentes = listar_jugadas_permanentes(user_id)
+    claves_existentes = {
+        (e["loteria"], e["numero"], e["signo"]) for e in existentes
+    }
+
+    filas: List[Dict[str, Any]] = []
+    claves_lote = set()
+    for it in items:
+        lot = str(it.get("loteria") or "").strip().lower()
+        if lot not in ("luna", "sol"):
+            raise ValueError(f"Lotería inválida: {lot}")
+        num = str(it.get("numero") or "").strip()
+        if len(num) != 4 or not num.isdigit():
+            raise ValueError(f"Número inválido (4 dígitos): {num}")
+        sig = normalizar_signo_jugada(it.get("signo", "TODOS"))
+        val = int(it.get("valor", 1000) or 1000)
+        if val < 100 or val > 10_000_000:
+            raise ValueError("El valor de apuesta debe estar entre $100 y $10.000.000.")
+
+        clave = (lot, num, sig)
+        if clave in claves_existentes or clave in claves_lote:
+            continue
+        claves_lote.add(clave)
+        filas.append({
+            "user_id": user_id,
+            "loteria": lot,
+            "numero": num,
+            "signo": sig,
+            "valor": val,
+        })
+
+    if not filas:
+        return []
+
+    client = get_client()
+    resp = client.table("jugadas_permanentes").insert(filas).execute()
+    return [_normalizar_fila_permanente(r) for r in (resp.data or [])]
+
+
+def actualizar_jugada_permanente(
+    user_id: str,
+    perm_id: str,
+    numero: str,
+    signo: str,
+    valor: int,
+    loteria: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Actualiza una jugada permanente existente verificando propiedad y no duplicación."""
+    pid = str(perm_id or "").strip()
+    if not pid:
+        raise ValueError("ID de jugada permanente requerido.")
+    num = str(numero or "").strip()
+    if len(num) != 4 or not num.isdigit():
+        raise ValueError("El número debe tener exactamente 4 dígitos.")
+    sig = normalizar_signo_jugada(signo)
+    val = int(valor)
+    if val < 100 or val > 10_000_000:
+        raise ValueError("El valor de apuesta debe estar entre $100 y $10.000.000.")
+
+    client = get_client()
+    resp_orig = (
+        client.table("jugadas_permanentes")
+        .select("id,user_id,loteria,numero,signo,valor,created_at")
+        .eq("id", pid)
+        .limit(1)
+        .execute()
+    )
+    if not resp_orig.data:
+        raise LookupError("No se encontró la jugada permanente solicitada.")
+    orig = resp_orig.data[0]
+    if str(orig.get("user_id", "")) != str(user_id):
+        raise PermissionError("No tienes permiso para editar esta jugada permanente.")
+
+    lot_final = str(loteria or orig.get("loteria", "luna")).strip().lower()
+    if lot_final not in ("luna", "sol"):
+        raise ValueError(f"Lotería inválida: {lot_final}")
+
+    # Verificar que no duplique otro registro del mismo usuario
+    resp_dup = (
+        client.table("jugadas_permanentes")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("loteria", lot_final)
+        .eq("numero", num)
+        .eq("signo", sig)
+        .neq("id", pid)
+        .limit(1)
+        .execute()
+    )
+    if resp_dup.data:
+        raise ValueError(f"Ya existe la jugada permanente #{num} ({sig}) en Astro {lot_final.title()}.")
+
+    resp_upd = (
+        client.table("jugadas_permanentes")
+        .update({"loteria": lot_final, "numero": num, "signo": sig, "valor": val})
+        .eq("id", pid)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    row = (resp_upd.data or [None])[0] or {**orig, "loteria": lot_final, "numero": num, "signo": sig, "valor": val}
+    return _normalizar_fila_permanente(row)
+
+
+def eliminar_jugada_permanente(user_id: str, perm_id: str) -> int:
+    """Elimina una jugada permanente verificando propiedad del user_id."""
+    client = get_client()
+    resp = (
+        client.table("jugadas_permanentes")
+        .delete()
+        .eq("id", perm_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return len(resp.data or [])
+
+
+def eliminar_jugadas_permanentes_lote(user_id: str, ids: List[str]) -> int:
+    """Elimina varias jugadas permanentes del usuario en una operación."""
+    limpios = [str(i).strip() for i in ids if str(i).strip()]
+    if not limpios:
+        return 0
+    client = get_client()
+    eliminados = 0
+    for i in range(0, len(limpios), 100):
+        chunk = limpios[i:i + 100]
+        resp = (
+            client.table("jugadas_permanentes")
+            .delete()
+            .eq("user_id", user_id)
+            .in_("id", chunk)
+            .execute()
+        )
+        eliminados += len(resp.data or [])
+    return eliminados
