@@ -64,10 +64,11 @@
       expandedPos: {},
       randomCifras: {
         d1: null,
-        d2: Math.floor(Math.random() * 10),
-        d3: Math.floor(Math.random() * 10),
+        d2: null,
+        d3: null,
         d4: null
       },
+      randomBaseOverride: null,
       randomMask: {
         d1: false,
         d2: true,
@@ -75,22 +76,14 @@
         d4: false
       },
       diamanteComodin: {
-        cifras: {
-          d1: Math.floor(Math.random() * 10),
-          d2: Math.floor(Math.random() * 10),
-          d3: null,
-          d4: null
-        },
+        cifras: { d1: null, d2: null, d3: null, d4: null },
+        baseOverride: null,
         mask: { d1: true, d2: true, d3: false, d4: false },
         showPreview: false
       },
       platinoComodin: {
-        cifras: {
-          d1: Math.floor(Math.random() * 10),
-          d2: Math.floor(Math.random() * 10),
-          d3: null,
-          d4: null
-        },
+        cifras: { d1: null, d2: null, d3: null, d4: null },
+        baseOverride: null,
         mask: { d1: true, d2: true, d3: false, d4: false },
         showPreview: false
       },
@@ -643,13 +636,15 @@
       const signoAttr = it.signo ? `data-save-signo="${it.signo}"` : '';
       const fechaAttr = it.fecha ? `data-save-fecha="${it.fecha}"` : '';
       const origAttr = it.origen ? `data-save-origen="${String(it.origen).replace(/"/g, '&quot;')}"` : '';
+      const motorCom = it.comodinMotor || opts.comodinMotor || '';
+      const comodinAttr = motorCom ? `data-comodin-target-motor="${motorCom}"` : '';
       const subHtml = showSigno && it.signo
         ? `<span class="flat-num-sub is-signo">${it.signo}</span>`
         : (it.db10 ? `<span class="flat-num-sub">Δ${it.db10}</span>` : '');
       const cls = `flat-num-pill pred-save-trigger${idx === 0 ? ' is-first' : ''}${it.isHit ? ' is-hit' : ''}`;
-      const tip = `Clic para guardar #${num}${it.signo ? ` (${it.signo})` : ''} en Mis Jugadas`;
+      const tip = `Clic para guardar #${num}${it.signo ? ` (${it.signo})` : ''} en Mis Jugadas${motorCom ? ' o enviarlo como Comodín' : ''}`;
       return `
-        <span class="${cls}" data-save-num="${num}" ${signoAttr} ${fechaAttr} ${origAttr} title="${tip}">
+        <span class="${cls}" data-save-num="${num}" ${signoAttr} ${fechaAttr} ${origAttr} ${comodinAttr} title="${tip}">
           <span>${num}</span>
           ${subHtml}
         </span>
@@ -870,7 +865,8 @@
             signo: predTrigger.getAttribute('data-save-signo') || '',
             fecha: predTrigger.getAttribute('data-save-fecha') || '',
             origen: predTrigger.getAttribute('data-save-origen') || 'Predictor',
-            loteria: predTrigger.getAttribute('data-save-loteria') || ''
+            loteria: predTrigger.getAttribute('data-save-loteria') || '',
+            comodinMotor: predTrigger.getAttribute('data-comodin-target-motor') || ''
           });
           return;
         }
@@ -1550,7 +1546,11 @@
       chk.addEventListener('change', () => {
         if (!pos) return;
         state.secuencial.randomMask[pos] = !!chk.checked;
+        if (!chk.checked && state.secuencial.randomCifras) {
+          state.secuencial.randomCifras[pos] = null;
+        }
         actualizarLabelBtnComodin();
+        actualizarPreviewFichero();
       });
     });
     actualizarLabelBtnComodin();
@@ -5169,7 +5169,7 @@
               origen: esB10 ? `Convergencia Entrópica Base 10 (#${idx + 1})` : `Convergencia Entrópica (#${idx + 1})`
             };
           }),
-          { label: 'Top 8 Oro:' }
+          { label: 'Top 8 Oro:', comodinMotor: 'oro' }
         );
         gridConvergencia.innerHTML = top8.map((item, idx) => {
           const proj = proyectarNumSiBase10(item.numero, baseNum, modoS);
@@ -5209,7 +5209,7 @@
 
             <div class="convergencia-number-row">
               <div>
-                <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origOro}" title="Clic para guardar #${proj.numero} en Mis Jugadas">${numeroHtml}</div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origOro}" data-comodin-target-motor="oro" title="Clic para guardar #${proj.numero} en Mis Jugadas o enviarlo como Comodín">${numeroHtml}</div>
                 ${proj.db10 ? renderDB10Sub(proj.db10, baseNum, proj.numero) : ''}
               </div>
               <div class="convergencia-score-tag" title="Score de Convergencia Multidimensional">${item.score}%</div>
@@ -5385,7 +5385,7 @@
               isHit: Boolean(ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C))
             };
           }),
-          { label: esB10 ? 'Diamante Base 10 (8):' : 'Diamante Rápido (8):' }
+          { label: esB10 ? 'Diamante Base 10 (8):' : 'Diamante Rápido (8):', comodinMotor: 'diamante' }
         );
 
         gridDiamante.innerHTML = diaData.items.map((item, idx) => {
@@ -5425,7 +5425,7 @@
 
               <div class="convergencia-number-row">
                 <div>
-                  <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origDia}" title="Clic para guardar #${proj.numero} en Mis Jugadas">${numeroHtml}</div>
+                  <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origDia}" data-comodin-target-motor="diamante" title="Clic para guardar #${proj.numero} en Mis Jugadas o enviarlo como Comodín">${numeroHtml}</div>
                   ${proj.db10 ? renderDB10Sub(proj.db10, baseNum, proj.numero) : ''}
                 </div>
                 <div class="convergencia-score-tag" style="color:#38bdf8;" title="Score Diamante Multi-Nivel">${item.score}%</div>
@@ -5625,7 +5625,7 @@
               isHit: Boolean(ev && (ev.acierto4C || ev.acierto3C || ev.acierto2C))
             };
           }),
-          { label: esB10 ? 'Platino Base 10 (8):' : 'Platino Rápido (8):' }
+          { label: esB10 ? 'Platino Base 10 (8):' : 'Platino Rápido (8):', comodinMotor: 'platino' }
         );
 
         gridPlatino.innerHTML = plaData.items.map((item, idx) => {
@@ -5665,7 +5665,7 @@
 
               <div class="convergencia-number-row">
                 <div>
-                  <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origPla}" title="Clic para guardar #${proj.numero} en Mis Jugadas">${numeroHtml}</div>
+                  <div class="convergencia-number pred-save-trigger" data-save-num="${proj.numero}" data-save-signo="${item.signo || ''}" data-save-origen="${origPla}" data-comodin-target-motor="platino" title="Clic para guardar #${proj.numero} en Mis Jugadas o enviarlo como Comodín">${numeroHtml}</div>
                   ${proj.db10 ? renderDB10Sub(proj.db10, baseNum, proj.numero) : ''}
                 </div>
                 <div class="convergencia-score-tag" style="color:#34d399;" title="Score Neuronal Autocalibrado">${item.score}%</div>
@@ -7682,16 +7682,19 @@
       numero: proyectarNumSiBase10(item.numero, bS, mS).numero
     }));
 
-    const numBase = top8[0].numero;
     const st = state.secuencial[isDia ? 'diamanteComodin' : 'platinoComodin'] || {
       cifras: { d1: null, d2: null, d3: null, d4: null },
+      baseOverride: null,
       mask: { d1: true, d2: true, d3: false, d4: false }
     };
+    const listaNums = top8.map(x => x.numero);
+    const numBase = (st.baseOverride && listaNums.includes(st.baseOverride)) ? st.baseOverride : top8[0].numero;
     const rc = st.cifras || {};
-    const firstDigit = (rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(numBase[0]);
-    const d2 = (rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(numBase[1]);
-    const d3 = (rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(numBase[2]);
-    const lastDigit = (rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(numBase[3]);
+    const mk = st.mask || { d1: true, d2: true, d3: false, d4: false };
+    const firstDigit = (mk.d1 && rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(numBase[0]);
+    const d2 = (mk.d2 && rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(numBase[1]);
+    const d3 = (mk.d3 && rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(numBase[2]);
+    const lastDigit = (mk.d4 && rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(numBase[3]);
     const numEspecial = `${firstDigit}${d2}${d3}${lastDigit}`;
 
     const countsSignos = {};
@@ -8497,6 +8500,19 @@
     const origen = opts.origen || 'Manual';
     state.jugadas.modalOrigen = origen;
     state.jugadas.editingId = null;
+    state.jugadas.modalComodinMotor = opts.comodinMotor || '';
+
+    const btnEnvCom = document.getElementById('btnModalEnviarComodin');
+    if (btnEnvCom) {
+      if (state.jugadas.modalComodinMotor) {
+        const lblM = state.jugadas.modalComodinMotor === 'diamante' ? 'Diamante'
+          : (state.jugadas.modalComodinMotor === 'platino' ? 'Platino' : 'Oro');
+        btnEnvCom.style.display = 'inline-flex';
+        btnEnvCom.textContent = `🎲 Enviar Comodín (${lblM})`;
+      } else {
+        btnEnvCom.style.display = 'none';
+      }
+    }
 
     const lotDef = (opts.loteria === 'luna' || opts.loteria === 'sol')
       ? opts.loteria
@@ -8558,6 +8574,9 @@
 
     state.jugadas.editingId = jugada.id;
     state.jugadas.modalOrigen = jugada.origen || 'Manual';
+    state.jugadas.modalComodinMotor = '';
+    const btnEnvCom = document.getElementById('btnModalEnviarComodin');
+    if (btnEnvCom) btnEnvCom.style.display = 'none';
 
     const lotLabel = jugada.loteria === 'sol' ? '☀️ Astro Sol' : '🌙 Astro Luna';
 
@@ -10261,6 +10280,32 @@
       };
       multiRows.addEventListener('input', onRowValChange);
       multiRows.addEventListener('change', onRowValChange);
+    }
+
+    const btnModalEnvCom = document.getElementById('btnModalEnviarComodin');
+    if (btnModalEnvCom) {
+      btnModalEnvCom.addEventListener('click', () => {
+        const motor = state.jugadas.modalComodinMotor;
+        const numEl = document.getElementById('modalJugadaNumero');
+        const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
+        if (!motor || num.length !== 4) return;
+        if (motor === 'oro') {
+          state.secuencial.randomBaseOverride = num;
+          state.secuencial.randomCifras = { d1: null, d2: null, d3: null, d4: null };
+          actualizarPreviewFichero();
+          mostrarToast(`Comodín Oro fijado con base #${num}`, 'success');
+        } else if (motor === 'diamante' || motor === 'platino') {
+          const stKey = motor === 'diamante' ? 'diamanteComodin' : 'platinoComodin';
+          if (state.secuencial[stKey]) {
+            state.secuencial[stKey].baseOverride = num;
+            state.secuencial[stKey].cifras = { d1: null, d2: null, d3: null, d4: null };
+          }
+          actualizarPreviewComodinMotor(motor);
+          const lbl = motor === 'diamante' ? 'Diamante' : 'Platino';
+          mostrarToast(`Comodín ${lbl} fijado con base #${num}`, 'success');
+        }
+        cerrarModalGuardarJugada();
+      });
     }
 
     const btnVerVec = document.getElementById('btnModalVerVecinos');
@@ -12303,8 +12348,10 @@
       numero: proyectarNumSiBase10(item.numero, bS, mS).numero
     }));
 
-    // Base del comodín: #1 del listado (Los 8 Números de Oro), sorteando las cifras marcadas (C2 y C3 por defecto)
-    const numBase = top8[0].numero;
+    // Base del comodín: número elegido del listado (o #1 por defecto), respetando solo cifras marcadas
+    const listaNums = top8.map(x => x.numero);
+    const ov = state.secuencial.randomBaseOverride;
+    const numBase = (ov && listaNums.includes(ov)) ? ov : top8[0].numero;
     const baseD1 = numBase[0];
     const baseD2 = numBase[1];
     const baseD3 = numBase[2];
@@ -12326,10 +12373,11 @@
     }
 
     const rc = state.secuencial.randomCifras || {};
-    const firstDigit = (rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(baseD1);
-    const d2 = (rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(baseD2);
-    const d3 = (rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(baseD3);
-    const lastDigit = (rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(baseD4);
+    const mk = state.secuencial.randomMask || { d1: false, d2: true, d3: true, d4: false };
+    const firstDigit = (mk.d1 && rc.d1 !== null && rc.d1 !== undefined) ? String(rc.d1) : String(baseD1);
+    const d2 = (mk.d2 && rc.d2 !== null && rc.d2 !== undefined) ? String(rc.d2) : String(baseD2);
+    const d3 = (mk.d3 && rc.d3 !== null && rc.d3 !== undefined) ? String(rc.d3) : String(baseD3);
+    const lastDigit = (mk.d4 && rc.d4 !== null && rc.d4 !== undefined) ? String(rc.d4) : String(baseD4);
     const numEspecial = `${firstDigit}${d2}${d3}${lastDigit}`;
 
     // Bloque 1: Primeros 4 números favoritos con 1000 TODOS
