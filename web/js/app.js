@@ -9151,8 +9151,10 @@
   }
 
   /**
-   * Divide las jugadas seleccionadas en bloques de 4 registros y máximo 5 bloques
-   * (= 20 registros) por archivo TXT. Formato de línea: NUMERO VALOR SIGNO.
+   * Divide las jugadas seleccionadas separando primero por lotería (Astro Luna / Astro Sol)
+   * y luego en bloques de 4 registros y máximo 5 bloques (= 20 registros) por archivo TXT.
+   * Formato de línea: NUMERO VALOR SIGNO.
+   * Nombre sugerido: luna_MM_DD.txt / luna_MM_DD_parte1_de_2.txt (y sol_MM_DD...txt).
    */
   function construirArchivosTxtJugadas(jugadasSeleccionadas) {
     const BLOCK_SIZE = 4;
@@ -9160,39 +9162,81 @@
 
     if (!jugadasSeleccionadas || !jugadasSeleccionadas.length) return [];
 
-    const lineas = jugadasSeleccionadas.map(j =>
-      `${String(j.numero).padStart(4, '0')} ${parseInt(j.valor || 1000, 10) || 1000} ${signoParaTxt(j.signo)}`
-    );
+    const gruposPorLoteria = { luna: [], sol: [] };
+    jugadasSeleccionadas.forEach(j => {
+      const lot = String(j.loteria || 'luna').toLowerCase() === 'sol' ? 'sol' : 'luna';
+      gruposPorLoteria[lot].push(j);
+    });
 
-    const bloques = [];
-    for (let i = 0; i < lineas.length; i += BLOCK_SIZE) {
-      bloques.push(lineas.slice(i, i + BLOCK_SIZE));
-    }
-
-    const totalArchivos = Math.ceil(bloques.length / MAX_BLOCKS_PER_FILE);
-    const fechaTag = fechaHoyLocalISO();
-    const archivos = [];
-
-    for (let fIdx = 0; fIdx < totalArchivos; fIdx++) {
-      const subBloques = bloques.slice(
-        fIdx * MAX_BLOCKS_PER_FILE,
-        (fIdx + 1) * MAX_BLOCKS_PER_FILE
-      );
-      const registrosEnArchivo = subBloques.reduce((acc, b) => acc + b.length, 0);
-      const contenido = subBloques.map(b => b.join('\n')).join('\n\n') + '\n';
-      const nombre = totalArchivos === 1
-        ? `mis_jugadas_${fechaTag}.txt`
-        : `mis_jugadas_${fechaTag}_parte${fIdx + 1}_de_${totalArchivos}.txt`;
-
-      archivos.push({
-        parte: fIdx + 1,
-        totalPartes: totalArchivos,
-        bloques: subBloques.length,
-        registros: registrosEnArchivo,
-        nombre,
-        contenido
+    const extraerFechaMMDD = (lista) => {
+      const conteo = {};
+      lista.forEach(j => {
+        const f = String(j.fecha_sorteo || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(f)) {
+          conteo[f] = (conteo[f] || 0) + 1;
+        }
       });
-    }
+      let fechaElegida = fechaHoyLocalISO();
+      let maxC = 0;
+      Object.entries(conteo).forEach(([f, c]) => {
+        if (c > maxC || (c === maxC && f > fechaElegida)) {
+          maxC = c;
+          fechaElegida = f;
+        }
+      });
+      const partes = fechaElegida.split('-');
+      return partes.length === 3 ? `${partes[1]}_${partes[2]}` : fechaElegida.replace(/-/g, '_');
+    };
+
+    const archivos = [];
+    const ordenLoterias = [
+      { key: 'luna', label: '🌙 Astro Luna', shortLabel: '🌙 Luna' },
+      { key: 'sol', label: '☀️ Astro Sol', shortLabel: '☀️ Sol' }
+    ];
+
+    ordenLoterias.forEach(({ key, label, shortLabel }) => {
+      const listaLot = gruposPorLoteria[key];
+      if (!listaLot.length) return;
+
+      const mmdd = extraerFechaMMDD(listaLot);
+      const lineas = listaLot.map(j => ({
+        linea: `${String(j.numero).padStart(4, '0')} ${parseInt(j.valor || 1000, 10) || 1000} ${signoParaTxt(j.signo)}`,
+        valor: parseInt(j.valor || 1000, 10) || 1000
+      }));
+
+      const bloques = [];
+      for (let i = 0; i < lineas.length; i += BLOCK_SIZE) {
+        bloques.push(lineas.slice(i, i + BLOCK_SIZE));
+      }
+
+      const totalArchivosLot = Math.ceil(bloques.length / MAX_BLOCKS_PER_FILE);
+
+      for (let fIdx = 0; fIdx < totalArchivosLot; fIdx++) {
+        const subBloques = bloques.slice(
+          fIdx * MAX_BLOCKS_PER_FILE,
+          (fIdx + 1) * MAX_BLOCKS_PER_FILE
+        );
+        const registrosEnArchivo = subBloques.reduce((acc, b) => acc + b.length, 0);
+        const valorEnArchivo = subBloques.reduce((acc, b) => acc + b.reduce((s, it) => s + it.valor, 0), 0);
+        const contenido = subBloques.map(b => b.map(it => it.linea).join('\n')).join('\n\n') + '\n';
+        const nombre = totalArchivosLot === 1
+          ? `${key}_${mmdd}.txt`
+          : `${key}_${mmdd}_parte${fIdx + 1}_de_${totalArchivosLot}.txt`;
+
+        archivos.push({
+          loteria: key,
+          loteriaLabel: label,
+          loteriaShort: shortLabel,
+          parte: fIdx + 1,
+          totalPartes: totalArchivosLot,
+          bloques: subBloques.length,
+          registros: registrosEnArchivo,
+          valorTotal: valorEnArchivo,
+          nombre,
+          contenido
+        });
+      }
+    });
 
     return archivos;
   }
@@ -9213,7 +9257,7 @@
     }
   }
 
-  function renderPanelExportacionJugadas() {
+  function renderPanelExportacionJugadas(filtradasOpc = null) {
     const resumenEl = document.getElementById('jugExportResumen');
     const avisoEl = document.getElementById('jugExportAviso');
     const actionsEl = document.getElementById('jugExportActions');
@@ -9221,49 +9265,88 @@
     const prevGrid = document.getElementById('jugExportPreviewGrid');
     if (!resumenEl || !actionsEl) return;
 
-    const seleccionadas = (state.jugadas.items || []).filter(j => state.jugadas.selectedIds.has(j.id));
+    const filtradas = Array.isArray(filtradasOpc) ? filtradasOpc : obtenerJugadasFiltradasConEval();
+    const seleccionadas = filtradas
+      .map(x => x.jugada)
+      .filter(j => state.jugadas.selectedIds.has(j.id));
     const n = seleccionadas.length;
 
     if (n === 0) {
-      resumenEl.textContent = 'Selecciona una o más jugadas en la tabla inferior para generar tus archivos TXT (bloques de 4, máx. 5 bloques = 20 jugadas por TXT).';
-      if (avisoEl) avisoEl.style.display = 'none';
+      resumenEl.textContent = 'Selecciona una o más jugadas en la tabla inferior para generar tus archivos TXT separados por lotería (bloques de 4, máx. 5 bloques = 20 jugadas por TXT).';
+      if (avisoEl) {
+        avisoEl.style.display = 'none';
+        avisoEl.innerHTML = '';
+      }
       actionsEl.innerHTML = '<span style="font-size:0.78rem;color:var(--text-muted);">Sin jugadas seleccionadas.</span>';
       if (prevWrap) prevWrap.style.display = 'none';
+      if (prevGrid) prevGrid.innerHTML = '';
       return;
     }
 
     const archivos = construirArchivosTxtJugadas(seleccionadas);
-    const totalBloques = Math.ceil(n / 4);
-    resumenEl.innerHTML = `Seleccionadas: <strong>${n} jugadas</strong> &bull; <strong>${totalBloques} bloque(s)</strong> de 4 registros &bull; <strong>${archivos.length} archivo(s) TXT</strong>.`;
+    const archivosLuna = archivos.map((a, idx) => ({ ...a, _idx: idx })).filter(a => a.loteria === 'luna');
+    const archivosSol = archivos.map((a, idx) => ({ ...a, _idx: idx })).filter(a => a.loteria === 'sol');
+    const jugLunaCount = archivosLuna.reduce((s, a) => s + a.registros, 0);
+    const jugSolCount = archivosSol.reduce((s, a) => s + a.registros, 0);
 
+    const partesResumen = [];
+    if (archivosLuna.length) partesResumen.push(`🌙 Luna: <strong>${jugLunaCount}</strong> jug. (${archivosLuna.length} TXT)`);
+    if (archivosSol.length) partesResumen.push(`☀️ Sol: <strong>${jugSolCount}</strong> jug. (${archivosSol.length} TXT)`);
+    resumenEl.innerHTML = `Seleccionadas: <strong>${n} jugadas</strong> &bull; ${partesResumen.join(' &bull; ')} &bull; Total: <strong>${archivos.length} archivo(s) TXT</strong>.`;
+
+    const algunaDividida = archivosLuna.length > 1 || archivosSol.length > 1;
     if (avisoEl) {
-      if (archivos.length > 1) {
+      if (algunaDividida) {
         avisoEl.style.display = 'block';
-        avisoEl.innerHTML = `⚠️ <strong>Superas el límite de 5 bloques (20 jugadas) por archivo TXT.</strong> Con <strong>${n} jugadas</strong> (${totalBloques} bloques) se recomienda descargar <strong>${archivos.length} archivos TXT separados</strong> para respetar el límite de 4 registros por bloque y máximo 5 bloques por archivo.`;
+        avisoEl.innerHTML = `⚠️ <strong>Alguna lotería supera el límite de 5 bloques (20 jugadas) por archivo TXT.</strong> Se generaron archivos separados por lotería respetando máximo 4 registros por bloque y 5 bloques por archivo.`;
       } else {
         avisoEl.style.display = 'none';
+        avisoEl.innerHTML = '';
       }
     }
 
-    let btnsHtml = '';
-    if (archivos.length === 1) {
-      const a = archivos[0];
-      btnsHtml = `
-        <button type="button" class="btn-action primary" data-jug-dl="0">⬇ Descargar TXT (${a.registros} jug. · ${a.bloques} blq.)</button>
-        <button type="button" class="btn-action" data-jug-copy="0">📋 Copiar TXT</button>
+    const renderGrupoLoteriaHtml = (lotKey, titulo, badgeClass, borderColor, bgColor, lista) => {
+      if (!lista.length) return '';
+      const totalJug = lista.reduce((s, a) => s + a.registros, 0);
+      const totalBlq = lista.reduce((s, a) => s + a.bloques, 0);
+      const totalVal = lista.reduce((s, a) => s + (a.valorTotal || 0), 0);
+      const dlLotBtn = lista.length > 1
+        ? `<button type="button" class="btn-action primary" data-jug-dl-lot="${lotKey}" style="font-size:0.76rem;">⬇ Todos ${lotKey === 'luna' ? 'Luna' : 'Sol'} (${lista.length})</button>`
+        : '';
+      const fileBtns = lista.map(a => `
+        <div style="display:inline-flex;align-items:center;gap:0.25rem;">
+          <button type="button" class="btn-action ${lista.length === 1 ? 'primary' : ''}" data-jug-dl="${a._idx}" style="font-size:0.76rem;" title="Descargar ${a.nombre}">
+            ⬇ <span class="col-mono">${a.nombre}</span> (${a.registros} jug. · ${a.bloques} blq.)
+          </button>
+          <button type="button" class="btn-action" data-jug-copy="${a._idx}" style="font-size:0.74rem;padding:0.35rem 0.5rem;" title="Copiar contenido de ${a.nombre}">📋</button>
+        </div>
+      `).join('');
+
+      return `
+        <div data-jug-export-group="${lotKey}" style="width:100%;padding:0.6rem 0.75rem;border-radius:var(--radius-sm);border:1px solid ${borderColor};background:${bgColor};display:flex;flex-direction:column;gap:0.45rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <span class="badge ${badgeClass}" style="font-size:0.74rem;font-weight:800;">${titulo}</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);" class="col-mono">${totalJug} jug. · ${totalBlq} blq. · ${lista.length} TXT · $${totalVal.toLocaleString('es-CO')}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+            ${dlLotBtn}
+            ${fileBtns}
+          </div>
+        </div>
       `;
-    } else {
-      btnsHtml = `
-        <button type="button" class="btn-action primary" data-jug-dl-all="1">⬇ Descargar Todos los TXT (${archivos.length} archivos)</button>
-        ${archivos.map((a, idx) => `
-          <button type="button" class="btn-action" data-jug-dl="${idx}">⬇ Parte ${a.parte} (${a.registros} jug. · ${a.bloques} blq.)</button>
-        `).join('')}
-      `;
-    }
-    btnsHtml += `
-      <button type="button" class="btn-action" id="btnToggleJugPreview">${state.jugadas.showPreview ? '▲ Ocultar Vista Previa' : '👁️ Vista Previa TXT'}</button>
+    };
+
+    const topBarBtns = `
+      <div style="width:100%;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        ${archivos.length > 1 ? `<button type="button" class="btn-action primary" data-jug-dl-all="1">⬇ Descargar Todos los TXT (${archivos.length} archivos)</button>` : ''}
+        <button type="button" class="btn-action" id="btnToggleJugPreview">${state.jugadas.showPreview ? '▲ Ocultar Vista Previa' : '👁️ Vista Previa TXT'}</button>
+      </div>
     `;
-    actionsEl.innerHTML = btnsHtml;
+
+    actionsEl.innerHTML =
+      topBarBtns +
+      renderGrupoLoteriaHtml('luna', '🌙 Astro Luna', 'badge-info', 'rgba(99, 102, 241, 0.35)', 'rgba(99, 102, 241, 0.08)', archivosLuna) +
+      renderGrupoLoteriaHtml('sol', '☀️ Astro Sol', 'badge-warning', 'rgba(245, 158, 11, 0.38)', 'rgba(245, 158, 11, 0.08)', archivosSol);
 
     // Bind botones de descarga / copia / preview
     actionsEl.querySelectorAll('[data-jug-dl]').forEach(btn => {
@@ -9274,6 +9357,18 @@
           descargarArchivoTexto(a.nombre, a.contenido);
           mostrarToast(`Descargado ${a.nombre} (${a.registros} jugadas en ${a.bloques} bloque(s))`, 'success');
         }
+      });
+    });
+
+    actionsEl.querySelectorAll('[data-jug-dl-lot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lotKey = btn.getAttribute('data-jug-dl-lot');
+        const lista = archivos.filter(a => a.loteria === lotKey);
+        lista.forEach((a, idx) => {
+          setTimeout(() => descargarArchivoTexto(a.nombre, a.contenido), idx * 280);
+        });
+        const lotNom = lotKey === 'sol' ? 'Astro Sol' : 'Astro Luna';
+        mostrarToast(`Descargando ${lista.length} archivos TXT de ${lotNom}...`, 'success');
       });
     });
 
@@ -9303,24 +9398,55 @@
     if (btnPrev) {
       btnPrev.addEventListener('click', () => {
         state.jugadas.showPreview = !state.jugadas.showPreview;
-        renderPanelExportacionJugadas();
+        renderPanelExportacionJugadas(filtradas);
       });
     }
 
     if (prevWrap && prevGrid) {
       if (state.jugadas.showPreview) {
         prevWrap.style.display = 'block';
-        prevGrid.innerHTML = archivos.map(a => `
-          <div class="jugadas-preview-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;">
-              <strong style="color:var(--accent-cyan);">${a.nombre}</strong>
-              <span class="badge badge-primary" style="font-size:0.68rem;">${a.bloques} blq · ${a.registros} jug</span>
+        prevGrid.innerHTML = archivos.map((a, idx) => {
+          const badgeCls = a.loteria === 'sol' ? 'badge-warning' : 'badge-info';
+          const borderCol = a.loteria === 'sol' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(99, 102, 241, 0.35)';
+          return `
+            <div class="jugadas-preview-card" style="border-color:${borderCol};">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;font-size:0.75rem;">
+                <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                  <span class="badge ${badgeCls}" style="font-size:0.66rem;">${a.loteriaShort}</span>
+                  <strong class="col-mono" style="color:var(--accent-cyan);">${a.nombre}</strong>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.3rem;">
+                  <span class="badge badge-primary" style="font-size:0.66rem;">${a.bloques} blq · ${a.registros} jug</span>
+                  <button type="button" class="btn-action" data-prev-dl="${idx}" style="padding:0.15rem 0.4rem;font-size:0.7rem;" title="Descargar ${a.nombre}">⬇</button>
+                  <button type="button" class="btn-action" data-prev-copy="${idx}" style="padding:0.15rem 0.4rem;font-size:0.7rem;" title="Copiar ${a.nombre}">📋</button>
+                </div>
+              </div>
+              <pre>${a.contenido}</pre>
             </div>
-            <pre>${a.contenido}</pre>
-          </div>
-        `).join('');
+          `;
+        }).join('');
+        prevGrid.querySelectorAll('[data-prev-dl]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const a = archivos[parseInt(btn.getAttribute('data-prev-dl'), 10)];
+            if (a) {
+              descargarArchivoTexto(a.nombre, a.contenido);
+              mostrarToast(`Descargado ${a.nombre}`, 'success');
+            }
+          });
+        });
+        prevGrid.querySelectorAll('[data-prev-copy]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const a = archivos[parseInt(btn.getAttribute('data-prev-copy'), 10)];
+            if (a && navigator.clipboard) {
+              navigator.clipboard.writeText(a.contenido).then(() => {
+                mostrarToast(`Copiado ${a.nombre} al portapapeles`, 'success');
+              }).catch(() => {});
+            }
+          });
+        });
       } else {
         prevWrap.style.display = 'none';
+        prevGrid.innerHTML = '';
       }
     }
   }
@@ -9987,7 +10113,7 @@
       kpiGrid.innerHTML = `
         <div class="res-kpi-card">
           <span class="res-kpi-label">Jugadas Filtradas</span>
-          <span class="res-kpi-value">${filtradas.length} <small style="font-size:0.74rem;color:var(--accent-cyan);">(${state.jugadas.selectedIds.size} sel.)</small></span>
+          <span class="res-kpi-value">${filtradas.length} <small style="font-size:0.74rem;color:var(--accent-cyan);">(${selCount} sel.)</small></span>
         </div>
         <div class="res-kpi-card">
           <span class="res-kpi-label">Aciertos 4 Cifras</span>
@@ -10137,7 +10263,7 @@
     }
 
     renderResumenMasJugados(filtradas);
-    renderPanelExportacionJugadas();
+    renderPanelExportacionJugadas(filtradas);
   }
 
   // ============================================================================
