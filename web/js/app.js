@@ -6952,7 +6952,7 @@
             origen: `${origenPrefix} (#${it.rank})`
           };
         }),
-        { label: `${origenPrefix} (${items.length}):`, comodinMotor: 'oro' }
+        { label: `${origenPrefix} (${items.length}):`, comodinMotor: 'todos' }
       );
       grid.innerHTML = items.map((it, idx) => {
         const ev = btBlock ? btBlock.evals[idx] : null;
@@ -6986,7 +6986,7 @@
 
             <div class="convergencia-number-row">
               <div>
-                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="TODOS" data-save-origen="${origenPrefix} (#${it.rank})" data-comodin-target-motor="oro" title="Clic para guardar #${it.numero} (TODOS) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="TODOS" data-save-origen="${origenPrefix} (#${it.rank})" data-comodin-target-motor="todos" title="Clic para guardar #${it.numero} (TODOS) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
                 ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
               </div>
               <div class="convergencia-score-tag" style="color:${accentColor};">${it.score}%</div>
@@ -7041,7 +7041,7 @@
             origen: `Mixto Bloque 3 Directo (#${it.rank})`
           };
         }),
-        { label: `Bloque 3 Directo (${mix.bloque3.length}):`, showSigno: true, comodinMotor: 'oro' }
+        { label: `Bloque 3 Directo (${mix.bloque3.length}):`, showSigno: true, comodinMotor: 'todos' }
       );
       gridB3.innerHTML = mix.bloque3.map((it, idx) => {
         const ev = btB3 ? btB3.evals[idx] : null;
@@ -7079,7 +7079,7 @@
 
             <div class="convergencia-number-row">
               <div>
-                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="${it.signo}" data-save-origen="Mixto Bloque 3 Directo (#${it.rank})" data-comodin-target-motor="oro" title="Clic para guardar #${it.numero} (${it.signo}) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="${it.signo}" data-save-origen="Mixto Bloque 3 Directo (#${it.rank})" data-comodin-target-motor="todos" title="Clic para guardar #${it.numero} (${it.signo}) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
                 ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
               </div>
               <div class="convergencia-score-tag" style="color:#c084fc;">${it.score}%</div>
@@ -8519,11 +8519,28 @@
 
     const btnEnvCom = document.getElementById('btnModalEnviarComodin');
     if (btnEnvCom) {
-      if (state.jugadas.modalComodinMotor) {
-        const lblM = state.jugadas.modalComodinMotor === 'diamante' ? 'Diamante'
-          : (state.jugadas.modalComodinMotor === 'platino' ? 'Platino' : 'Oro');
+      const motorSel = state.jugadas.modalComodinMotor;
+      const esTodos = motorSel === 'todos';
+      // Botones extra (Diamante / Platino) creados dinámicamente junto al de Oro
+      [['diamante', 'Diamante'], ['platino', 'Platino']].forEach(([mk, lbl]) => {
+        let b = document.getElementById(`btnModalEnviarComodin_${mk}`);
+        if (!b) {
+          b = btnEnvCom.cloneNode(false);
+          b.id = `btnModalEnviarComodin_${mk}`;
+          b.style.marginRight = '0';
+          b.setAttribute('data-comodin-send', mk);
+          btnEnvCom.insertAdjacentElement('afterend', b);
+          b.addEventListener('click', () => window.__enviarComodinDesdeModal(mk));
+        }
+        b.textContent = `🎲 Enviar Comodín (${lbl})`;
+        b.style.display = esTodos ? 'inline-flex' : 'none';
+      });
+      if (motorSel) {
+        const lblM = motorSel === 'diamante' ? 'Diamante'
+          : (motorSel === 'platino' ? 'Platino' : 'Oro');
         btnEnvCom.style.display = 'inline-flex';
         btnEnvCom.textContent = `🎲 Enviar Comodín (${lblM})`;
+        btnEnvCom.style.marginRight = esTodos ? '0' : 'auto';
       } else {
         btnEnvCom.style.display = 'none';
       }
@@ -8592,6 +8609,10 @@
     state.jugadas.modalComodinMotor = '';
     const btnEnvCom = document.getElementById('btnModalEnviarComodin');
     if (btnEnvCom) btnEnvCom.style.display = 'none';
+    ['diamante', 'platino'].forEach(mk => {
+      const bx = document.getElementById(`btnModalEnviarComodin_${mk}`);
+      if (bx) bx.style.display = 'none';
+    });
 
     const lotLabel = jugada.loteria === 'sol' ? '☀️ Astro Sol' : '🌙 Astro Luna';
 
@@ -11416,32 +11437,36 @@
       multiRows.addEventListener('change', onRowValChange);
     }
 
+    const enviarComodinDesdeModal = (motorForzado) => {
+      const motor = motorForzado || state.jugadas.modalComodinMotor;
+      const numEl = document.getElementById('modalJugadaNumero');
+      const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
+      if (!motor || motor === 'todos' || num.length !== 4) return;
+      if (motor === 'oro') {
+        state.secuencial.randomBaseOverride = num;
+        state.secuencial.randomCifras = { d1: null, d2: null, d3: null, d4: null };
+        actualizarPreviewFichero();
+        mostrarToast(`Comodín Oro fijado con base #${num}`, 'success');
+      } else if (motor === 'diamante' || motor === 'platino') {
+        const stKey = motor === 'diamante' ? 'diamanteComodin' : 'platinoComodin';
+        if (state.secuencial[stKey]) {
+          state.secuencial[stKey].baseOverride = num;
+          state.secuencial[stKey].cifras = { d1: null, d2: null, d3: null, d4: null };
+        }
+        actualizarPreviewComodinMotor(motor);
+        const lbl = motor === 'diamante' ? 'Diamante' : 'Platino';
+        mostrarToast(`Comodín ${lbl} fijado con base #${num}`, 'success');
+      }
+      cerrarModalGuardarJugada();
+    };
+    window.__enviarComodinDesdeModal = enviarComodinDesdeModal;
     const btnModalEnvCom = document.getElementById('btnModalEnviarComodin');
     if (btnModalEnvCom) {
       btnModalEnvCom.addEventListener('click', () => {
-        const motor = state.jugadas.modalComodinMotor;
-        const numEl = document.getElementById('modalJugadaNumero');
-        const num = ((numEl && numEl.value) || '').replace(/[^0-9]/g, '');
-        if (!motor || num.length !== 4) return;
-        if (motor === 'oro') {
-          state.secuencial.randomBaseOverride = num;
-          state.secuencial.randomCifras = { d1: null, d2: null, d3: null, d4: null };
-          actualizarPreviewFichero();
-          mostrarToast(`Comodín Oro fijado con base #${num}`, 'success');
-        } else if (motor === 'diamante' || motor === 'platino') {
-          const stKey = motor === 'diamante' ? 'diamanteComodin' : 'platinoComodin';
-          if (state.secuencial[stKey]) {
-            state.secuencial[stKey].baseOverride = num;
-            state.secuencial[stKey].cifras = { d1: null, d2: null, d3: null, d4: null };
-          }
-          actualizarPreviewComodinMotor(motor);
-          const lbl = motor === 'diamante' ? 'Diamante' : 'Platino';
-          mostrarToast(`Comodín ${lbl} fijado con base #${num}`, 'success');
-        }
-        cerrarModalGuardarJugada();
+        const m = state.jugadas.modalComodinMotor;
+        enviarComodinDesdeModal(m === 'todos' ? 'oro' : m);
       });
     }
-
     const btnVerVec = document.getElementById('btnModalVerVecinos');
     if (btnVerVec) {
       btnVerVec.addEventListener('click', () => {
