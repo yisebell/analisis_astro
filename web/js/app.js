@@ -14041,7 +14041,7 @@
           ? `<span class="badge badge-primary" style="font-size:0.64rem;padding:0.12rem 0.4rem;">+ ${h.signo} ✓</span>`
           : '';
         const chipCls = h.es4C ? 'is-4c' : (h.es2Ini1Fin ? 'is-2i1f' : (h.es2C ? 'is-2c' : ''));
-        const canJump = ['mixto', 'secuencial', 'polinomico', 'adaptativo', 'pronosticos'].includes(h.tabId);
+        const canJump = !h.noJump && ['mixto', 'secuencial', 'polinomico', 'adaptativo', 'pronosticos'].includes(h.tabId);
         return `
           <div class="predictor-hit-chip ${chipCls}">
             <span class="predictor-hit-num">${numFormatted}</span>
@@ -14062,7 +14062,7 @@
               <span class="badge badge-info col-mono" style="font-size:0.72rem;">${formatearFechaHumana(g.real.f)}</span>
               <span>Resultado oficial: <strong class="col-mono" style="font-size:0.95rem;color:var(--accent-cyan);">#${g.real.n}</strong> ${g.real.s ? renderSignoWithIcon(g.real.s, 14) : ''}</span>
             </div>
-            <span style="font-size:0.72rem;color:var(--text-muted);">Calculado previamente desde base #${g.base.n} (${g.base.f})</span>
+            <span style="font-size:0.72rem;color:var(--text-muted);">${g.baseTxt ? g.baseTxt : `Calculado previamente desde base #${g.base.n} (${g.base.f})`}</span>
           </div>
           <div class="predictor-hits-grid">${chipsHtml}</div>
         </div>
@@ -14172,6 +14172,8 @@
     const resLuna = evaluarAciertosPredictoresParaLoteria('luna', lunaArr, solArr, false);
     const resSol = evaluarAciertosPredictoresParaLoteria('sol', solArr, lunaArr, false);
     const gruposActuales = [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0);
+    const extrasCombinado = [];
+    const gruposVisibles = () => [resLuna, resSol].concat(extrasCombinado).filter(g => g && g.hits && g.hits.length > 0);
     renderPanelAciertosUltimosDOM(panel, gruposActuales, firmaActual);
 
     // Fase 2 en segundo plano: Predictor Adaptativo (Luna y Sol) sin congelar la carga inicial
@@ -14201,16 +14203,73 @@
       if (!state.data || state.data.luna !== lunaArr) return;
       const adpHitsL = evaluarAciertosAdaptativoSolo('luna', lunaArr, solArr);
       if (mergeAdaptativo(resLuna, adpHitsL)) {
-        renderPanelAciertosUltimosDOM(panel, [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0), firmaActual);
+        renderPanelAciertosUltimosDOM(panel, gruposVisibles(), firmaActual);
       }
       setTimeout(() => {
         if (!state.data || state.data.sol !== solArr) return;
         const adpHitsS = evaluarAciertosAdaptativoSolo('sol', solArr, lunaArr);
         if (mergeAdaptativo(resSol, adpHitsS)) {
-          renderPanelAciertosUltimosDOM(panel, [resLuna, resSol].filter(g => g && g.hits && g.hits.length > 0), firmaActual);
+          renderPanelAciertosUltimosDOM(panel, gruposVisibles(), firmaActual);
         }
       }, 150);
     }, 250);
+
+    // Fase 3: serie COMBINADA (Luna + Sol intercaladas). Para validar el ultimo resultado de cada loteria se
+    // evaluan las predicciones generadas con la base inmediata anterior (offset 1) y tambien las generadas
+    // ANTES del ultimo sorteo de la otra loteria (offset 2), que ya fueron reemplazadas por una nueva combinacion.
+    setTimeout(() => {
+      if (!state.data || state.data.luna !== lunaArr) return;
+      let serie = [];
+      try {
+        const raw = construirCombinadosDesdeBase(state.data) || [];
+        serie = (state.combinadoDistEnConjunto && window.AstroEngine && typeof window.AstroEngine.recalcularMetricasEnConjunto === 'function')
+          ? window.AstroEngine.recalcularMetricasEnConjunto(raw)
+          : raw;
+      } catch (e) { serie = []; }
+      if (!Array.isArray(serie) || serie.length < 45) return;
+
+      const tareas = [];
+      ['luna', 'sol'].forEach(lot => {
+        const idx = serie.findIndex(r => r && r.l === lot);
+        if (idx < 0) return;
+        [1, 2].forEach(offset => tareas.push({ lot, idx, offset }));
+      });
+
+      const icono = (l) => (l === 'sol' ? '☀️' : '🌙');
+      const nombre = (l) => (l === 'sol' ? 'Astro Sol' : 'Astro Luna');
+      const correr = (k) => {
+        if (k >= tareas.length) return;
+        if (!state.data || state.data.luna !== lunaArr) return;
+        const { lot, idx, offset } = tareas[k];
+        try {
+          const arrC = offset === 1
+            ? serie.slice(idx)
+            : [serie[idx]].concat(serie.slice(idx + 2));
+          const otraLot = lot === 'luna' ? solArr : lunaArr;
+          const res = evaluarAciertosPredictoresParaLoteria(lot, arrC, otraLot, false);
+          if (res && res.hits && res.hits.length) {
+            const baseReg = arrC[1] || {};
+            const baseLot = baseReg.l === 'sol' ? 'sol' : 'luna';
+            const desc = offset === 1
+              ? `base inmediata ${icono(baseLot)} ${nombre(baseLot)} #${res.base.n}`
+              : `base previa a ${nombre(serie[idx + 1] && serie[idx + 1].l === 'sol' ? 'sol' : 'luna')} ${icono(baseLot)} #${res.base.n}`;
+            res.nombreLoteria = `${nombre(lot)} · ⚡ Combinado (${offset === 1 ? 'combinación vigente' : 'combinación anterior'})`;
+            res.baseTxt = `Serie combinada · calculado desde ${desc} (${res.base.f})`;
+            res.esCombinado = true;
+            res.hits.forEach(h => {
+              h.noJump = true;
+              h.predictor = `${h.predictor} ⚡Comb.`;
+            });
+            extrasCombinado.push(res);
+            renderPanelAciertosUltimosDOM(panel, gruposVisibles(), firmaActual);
+          }
+        } catch (err) {
+          console.warn('Error auditando serie combinada:', err);
+        }
+        setTimeout(() => correr(k + 1), 120);
+      };
+      correr(0);
+    }, 700);
   }
 
   // ============================================================================
