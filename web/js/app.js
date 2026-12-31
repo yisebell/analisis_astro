@@ -6952,7 +6952,7 @@
             origen: `${origenPrefix} (#${it.rank})`
           };
         }),
-        { label: `${origenPrefix} (${items.length}):` }
+        { label: `${origenPrefix} (${items.length}):`, comodinMotor: 'oro' }
       );
       grid.innerHTML = items.map((it, idx) => {
         const ev = btBlock ? btBlock.evals[idx] : null;
@@ -6986,7 +6986,7 @@
 
             <div class="convergencia-number-row">
               <div>
-                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="TODOS" data-save-origen="${origenPrefix} (#${it.rank})" title="Clic para guardar #${it.numero} (TODOS) en Mis Jugadas">${numHtml}</div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="TODOS" data-save-origen="${origenPrefix} (#${it.rank})" data-comodin-target-motor="oro" title="Clic para guardar #${it.numero} (TODOS) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
                 ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
               </div>
               <div class="convergencia-score-tag" style="color:${accentColor};">${it.score}%</div>
@@ -7041,7 +7041,7 @@
             origen: `Mixto Bloque 3 Directo (#${it.rank})`
           };
         }),
-        { label: `Bloque 3 Directo (${mix.bloque3.length}):`, showSigno: true }
+        { label: `Bloque 3 Directo (${mix.bloque3.length}):`, showSigno: true, comodinMotor: 'oro' }
       );
       gridB3.innerHTML = mix.bloque3.map((it, idx) => {
         const ev = btB3 ? btB3.evals[idx] : null;
@@ -7079,7 +7079,7 @@
 
             <div class="convergencia-number-row">
               <div>
-                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="${it.signo}" data-save-origen="Mixto Bloque 3 Directo (#${it.rank})" title="Clic para guardar #${it.numero} (${it.signo}) en Mis Jugadas">${numHtml}</div>
+                <div class="convergencia-number pred-save-trigger" data-save-num="${it.numero}" data-save-signo="${it.signo}" data-save-origen="Mixto Bloque 3 Directo (#${it.rank})" data-comodin-target-motor="oro" title="Clic para guardar #${it.numero} (${it.signo}) en Mis Jugadas o enviarlo como Comodín">${numHtml}</div>
                 ${renderDB10Sub(it.db10, it.baseNum, it.numero)}
               </div>
               <div class="convergencia-score-tag" style="color:#c084fc;">${it.score}%</div>
@@ -9339,6 +9339,8 @@
     const topBarBtns = `
       <div style="width:100%;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         ${archivos.length > 1 ? `<button type="button" class="btn-action primary" data-jug-dl-all="1">⬇ Descargar Todos los TXT (${archivos.length} archivos)</button>` : ''}
+        <button type="button" class="btn-action" data-jug-dl-unif="1" style="border-color:rgba(16,185,129,0.5);color:#34d399;" title="Un solo listado continuo (LOTERIA NUMERO VALOR SIGNO) con Luna y Sol">📄 Lista unificada (${n}) · lista_numeros.txt</button>
+        <button type="button" class="btn-action" data-jug-copy-unif="1" title="Copiar la lista unificada">📋 Copiar lista</button>
         <button type="button" class="btn-action" id="btnToggleJugPreview">${state.jugadas.showPreview ? '▲ Ocultar Vista Previa' : '👁️ Vista Previa TXT'}</button>
       </div>
     `;
@@ -9359,6 +9361,27 @@
         }
       });
     });
+
+    const contenidoUnificado = seleccionadas.map(j =>
+      `${String(j.loteria).toLowerCase() === 'sol' ? 'SOL' : 'LUNA'} ${String(j.numero).padStart(4, '0')} ${parseInt(j.valor || 1000, 10) || 1000} ${signoParaTxt(j.signo)}`
+    ).join('\n') + '\n';
+    const btnUnif = actionsEl.querySelector('[data-jug-dl-unif]');
+    if (btnUnif) {
+      btnUnif.addEventListener('click', () => {
+        descargarArchivoTexto('lista_numeros.txt', contenidoUnificado);
+        mostrarToast(`Descargado lista_numeros.txt (${n} jugadas, Luna + Sol)`, 'success');
+      });
+    }
+    const btnUnifCopy = actionsEl.querySelector('[data-jug-copy-unif]');
+    if (btnUnifCopy) {
+      btnUnifCopy.addEventListener('click', () => {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(contenidoUnificado).then(() => {
+            mostrarToast('Lista unificada copiada al portapapeles', 'success');
+          }).catch(() => {});
+        }
+      });
+    }
 
     actionsEl.querySelectorAll('[data-jug-dl-lot]').forEach(btn => {
       btn.addEventListener('click', () => {
